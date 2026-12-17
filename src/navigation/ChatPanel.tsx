@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {Button,Text,TextInput,View} from 'react-native';
+import {VoicePlayer} from './VoicePlayer';
 import type {Chat,Inbox} from '../api/proApi';
 
 type Props={live:boolean;watch:(id:string)=>()=>void;inbox:Inbox|undefined;chat:Chat|undefined;busy:boolean;open:(page:number)=>void;read:(id:string,text?:string,done?:()=>void)=>void};
@@ -27,7 +28,7 @@ export function ChatPanel({live,watch,inbox,chat,busy,open,read}:Props){
       {!chat.messages.length&&<Text>Aucun message.</Text>}
       {chat.messages.map(message=><View key={message.id}>
         <Text>{message.mine?'Vous':'Contact'} · {time.format(message.time)}</Text>
-        <Text style={{fontSize:17}}>{message.body}</Text>
+        {message.audio?<VoicePlayer id={message.id}/>:<Text style={{fontSize:17}}>{message.body}</Text>}
       </View>)}
       <TextInput accessibilityLabel="Votre message" multiline editable={!busy} placeholder="Votre message"
         autoCorrect={false} value={draft} onChangeText={value=>set(old=>({...old,[id]:value}))}/>
