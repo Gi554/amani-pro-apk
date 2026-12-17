@@ -27,7 +27,7 @@ export function ClaimsScreen({
     <FinancePage
       title="Mes réclamations"
       summary="Suivies par l’équipe Amani"
-      object="glasses"
+      object="receipt"
       refreshing={refreshing && !!claims}
       onRefresh={refresh}
       onBack={onBack}
@@ -45,7 +45,7 @@ export function ClaimsScreen({
       {claims && !claims.rows.length && !claims.partial ? (
         claims.page === 1 && !claims.more ? (
           <View style={{ gap: spacing.md }}>
-            <DeskPicture />
+            <DeskPicture scene="receipt" />
             <ProText variant="heading">Aucune réclamation</ProText>
             <ProText variant="reading" color="inkMuted">
               Vos réclamations sur un paiement ou un versement s’afficheront ici.
@@ -58,7 +58,7 @@ export function ClaimsScreen({
       {claims ? (
         <PageLinks page={claims.page} next={claims.more} busy={refreshing} onOpenPage={onOpenPage} />
       ) : error ? (
-        <DeskPicture />
+        <DeskPicture scene="unplugged" />
       ) : (
         <Loading label="Lecture de vos réclamations" />
       )}

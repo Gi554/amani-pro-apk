@@ -116,7 +116,7 @@ export function DayScreen({
       >
         {error ? (
           <Gutter>
-            {day ? null : <DeskPicture />}
+            {day ? null : <DeskPicture scene="unplugged" />}
             <Notice
               title={day ? 'Journée non actualisée' : 'Journée indisponible'}
               message={dayErrorMessage(error)}
@@ -158,7 +158,7 @@ function Loaded({ role, day, now, onOpenEntry, onOpenRequests, onOpenSlots }: Lo
   if (!entries && pending === null) {
     return (
       <Gutter>
-        <DeskPicture />
+        <DeskPicture scene="unplugged" />
         <Notice
           title="Journée indisponible"
           message="L’agenda et les demandes n’ont pas pu être lus. Vérifiez votre réseau, puis actualisez."
@@ -197,7 +197,7 @@ function Loaded({ role, day, now, onOpenEntry, onOpenRequests, onOpenSlots }: Lo
           />
         ) : entries && !partial ? (
           <>
-            <DeskPicture />
+            <DeskPicture scene="rest" />
             <ProText variant="reading" color="inkMuted">
               Vos prochains rendez-vous du jour s’afficheront ici.
             </ProText>

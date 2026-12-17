@@ -66,7 +66,7 @@ export function AlertsScreen({
       ))}
       {empty ? (
         <>
-          <DeskPicture />
+          <DeskPicture scene="bell" />
           <ProText variant="reading" color="inkMuted">
             Quand une personne demandera de l’aide, son alerte s’affichera ici.
           </ProText>

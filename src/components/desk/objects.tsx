@@ -367,3 +367,296 @@ export function Calabash(props: DeskObjectProps) {
     </Placed>
   );
 }
+
+const DAYS = Array.from({ length: 15 }, (_, index) => ({
+  x: -48 + (index % 5) * 24,
+  y: -14 + Math.floor(index / 5) * 26,
+}));
+
+/** Calendrier de bureau, un jour retenu. */
+export function Calendar(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-72} y={-74} width={144} height={148} rx={14} fill={c.shadow} />}
+    >
+      <Rect x={-72} y={-74} width={144} height={148} rx={14} fill={c.white} />
+      <Path d="M-72 -38V-60Q-72 -74 -58 -74H58Q72 -74 72 -60V-38Z" fill={c.violet} />
+      <Path d="M-34 -84V-62M34 -84V-62" stroke={c.mango} strokeWidth={9} strokeLinecap="round" />
+      {DAYS.map(({ x, y }, index) => (
+        <Circle
+          key={index}
+          cx={x}
+          cy={y}
+          r={index === 7 ? 13 : 6}
+          fill={index === 7 ? c.mango : c.lavender}
+        />
+      ))}
+      <Path
+        d="M-6 12L-1 17L7 7"
+        fill="none"
+        stroke={c.ink}
+        strokeWidth={4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Placed>
+  );
+}
+
+/** Montre posée : des heures à ouvrir. */
+export function Clock(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={66} fill={c.shadow} />}>
+      <Circle r={66} fill={c.violet} />
+      <Circle r={54} fill={c.white} />
+      {Array.from({ length: 12 }, (_, index) => (
+        <Path
+          key={index}
+          d={index % 3 ? 'M0 -46V-42' : 'M0 -46V-36'}
+          stroke={index % 3 ? c.lilac : c.violetDeep}
+          strokeWidth={5}
+          strokeLinecap="round"
+          transform={`rotate(${index * 30})`}
+        />
+      ))}
+      <Path d="M0 0L-19 -15" stroke={c.violetDeep} strokeWidth={8} strokeLinecap="round" />
+      <Path d="M0 0L22 -26" stroke={c.mango} strokeWidth={6} strokeLinecap="round" />
+      <Circle r={6} fill={c.ink} />
+    </Placed>
+  );
+}
+
+export function Envelope({ open = false, ...props }: DeskObjectProps & { open?: boolean }) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-78} y={-52} width={156} height={104} rx={9} fill={c.shadow} />}
+    >
+      {open ? (
+        <>
+          <Path d="M-76 -46L-6 -96Q0 -100 6 -96L76 -46Z" fill={c.violetDeep} />
+          <Rect x={-60} y={-84} width={120} height={110} rx={6} fill={c.white} />
+          <Path
+            d="M-42 -62H8M-42 -44H36M-42 -26H22"
+            stroke={c.lilac}
+            strokeWidth={5}
+            strokeLinecap="round"
+          />
+        </>
+      ) : null}
+      <Path
+        d={
+          open
+            ? 'M-78 -44L0 12L78 -44V43Q78 52 69 52H-69Q-78 52 -78 43Z'
+            : 'M-69 -52H69Q78 -52 78 -43V43Q78 52 69 52H-69Q-78 52 -78 43V-43Q-78 -52 -69 -52Z'
+        }
+        fill={open ? c.violet : c.lavender}
+      />
+      <Path
+        d={open ? 'M-72 48L-16 4M72 48L16 4' : 'M-72 46L-22 4M72 46L22 4M-72 -46L0 14L72 -46'}
+        fill="none"
+        stroke={c.lilac}
+        strokeWidth={4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {open ? null : <Circle cy={10} r={15} fill={c.mango} />}
+    </Placed>
+  );
+}
+
+const BUBBLE =
+  'M-62 -44H62Q76 -44 76 -30V24Q76 38 62 38H-30L-54 60V38H-62Q-76 38 -76 24V-30Q-76 -44 -62 -44Z';
+
+/** Papier découpé en bulle : un mot écrit, ou une voix. */
+export function Bubble({ voice = false, ...props }: DeskObjectProps & { voice?: boolean }) {
+  return (
+    <Placed {...props} shadow={<Path d={BUBBLE} fill={c.shadow} />}>
+      <Path d={BUBBLE} fill={voice ? c.violet : c.white} />
+      {voice ? (
+        <G transform="translate(-46 -2) scale(0.78)">
+          <Path d={WAVE} fill="none" stroke={c.white} strokeWidth={9} strokeLinecap="round" />
+        </G>
+      ) : (
+        <Path
+          d="M-50 -20H46M-50 -2H26M-50 16H36"
+          stroke={c.lilac}
+          strokeWidth={6}
+          strokeLinecap="round"
+        />
+      )}
+    </Placed>
+  );
+}
+
+/** Fauteuil vu de dessus, dossier en haut, coussin de travers. */
+export function Armchair({ light = false, ...props }: DeskObjectProps & { light?: boolean }) {
+  const frame = 'M-64 -34Q-64 -60 -38 -60H38Q64 -60 64 -34V38Q64 52 50 52H-50Q-64 52 -64 38Z';
+  const arm = light ? c.lilac : c.violet;
+  return (
+    <Placed {...props} shadow={<Path d={frame} fill={c.shadow} />}>
+      <Path d={frame} fill={light ? c.violet : c.violetDeep} />
+      <Rect x={-42} y={-32} width={84} height={92} rx={16} fill={light ? c.sheet : c.lavender} />
+      <Path d="M-30 46H30" stroke={c.lilac} strokeWidth={4} strokeLinecap="round" />
+      <Rect x={-68} y={-30} width={28} height={84} rx={14} fill={arm} />
+      <Rect x={40} y={-30} width={28} height={84} rx={14} fill={arm} />
+      <Rect x={-54} y={-64} width={108} height={30} rx={15} fill={arm} />
+      <G transform="translate(4 -6) rotate(24)">
+        <Rect x={-20} y={-20} width={40} height={40} rx={9} fill={c.mango} />
+        <Rect x={-12} y={-12} width={24} height={24} rx={5} fill="none" stroke={c.straw} strokeWidth={3} />
+      </G>
+    </Placed>
+  );
+}
+
+/** Guéridon entre deux fauteuils. */
+export function SideTable(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={40} fill={c.shadow} />}>
+      <Circle r={40} fill={c.wood} />
+      <Circle r={33} fill={c.tea} />
+      <Circle r={17} fill={c.white} />
+      <Circle r={12} fill={c.woodDark} />
+    </Placed>
+  );
+}
+
+/** Sonnette de comptoir, silencieuse. */
+export function DeskBell(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={66} fill={c.shadow} />}>
+      <Circle r={66} fill={c.violetDeep} />
+      <Circle r={55} fill={c.mango} />
+      <Circle r={39} fill={c.straw} />
+      <Path
+        d="M-43 -20A48 48 0 0 1 -19 -43"
+        fill="none"
+        stroke={c.white}
+        strokeWidth={6}
+        strokeLinecap="round"
+      />
+      <Circle r={13} fill={c.violetDeep} />
+      <Circle cx={-4} cy={-4} r={4} fill={c.lilac} />
+    </Placed>
+  );
+}
+
+/** Pièce sans monnaie ni valeur. */
+export function Coin(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={34} fill={c.shadow} />}>
+      <Circle r={34} fill={c.mango} />
+      <Circle r={25} fill={c.straw} />
+      <G transform="translate(-17 0) scale(0.29)">
+        <Path d={WAVE} fill="none" stroke={c.wood} strokeWidth={19} strokeLinecap="round" />
+      </G>
+    </Placed>
+  );
+}
+
+const RECEIPT =
+  'M-50 -90H50V78L37.5 90L25 78L12.5 90L0 78L-12.5 90L-25 78L-37.5 90L-50 78Z';
+
+export function Receipt(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Path d={RECEIPT} fill={c.shadow} />}>
+      <Path d={RECEIPT} fill={c.white} />
+      <Path d="M-22 -68H22" stroke={c.violetDeep} strokeWidth={8} strokeLinecap="round" />
+      <Path
+        d="M-34 -42H2M-34 -20H-6M-34 2H6"
+        stroke={c.lilac}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M22 -42H34M16 -20H34M24 2H34"
+        stroke={c.violet}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path d="M-34 24H34" stroke={c.lavender} strokeWidth={4} strokeLinecap="round" />
+      <Rect x={-34} y={38} width={68} height={18} rx={6} fill={c.mango} />
+    </Placed>
+  );
+}
+
+/** Chemise cartonnée, une feuille dépasse. */
+export function Folder(props: DeskObjectProps) {
+  const back = 'M-96 -62Q-96 -72 -86 -72H-30L-16 -56H86Q96 -56 96 -46V66H-96Z';
+  return (
+    <Placed {...props} shadow={<Path d={back} fill={c.shadow} />}>
+      <Path d={back} fill={c.violetDeep} />
+      <Rect x={-76} y={-48} width={150} height={96} rx={5} fill={c.white} />
+      <Path
+        d="M-58 -30H10M-58 -14H40"
+        stroke={c.lilac}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path d="M-96 0Q-96 -4 -92 -4H92Q96 -4 96 0V62Q96 72 86 72H-86Q-96 72 -96 62Z" fill={c.violet} />
+      <Rect x={-30} y={20} width={60} height={24} rx={7} fill={c.lavender} />
+      <Path d="M96 24H70V44H96Z" fill={c.mango} />
+    </Placed>
+  );
+}
+
+/** Fiche et prise séparées : la connexion est coupée. */
+export function Unplugged(props: DeskObjectProps) {
+  const cords = 'M-210 46C-150 46 -150 -6 -92 -6M210 -34C156 -34 150 6 96 6';
+  return (
+    <Placed
+      {...props}
+      shadow={
+        <>
+          <Path d={cords} fill="none" stroke={c.shadow} strokeWidth={13} />
+          <Rect x={-94} y={-34} width={62} height={56} rx={14} fill={c.shadow} />
+          <Rect x={34} y={-28} width={66} height={68} rx={16} fill={c.shadow} />
+        </>
+      }
+    >
+      <Path d={cords} fill="none" stroke={c.lilac} strokeWidth={13} strokeLinecap="round" />
+      <Path d="M-34 -18H-12M-34 6H-12" stroke={c.sheet} strokeWidth={9} strokeLinecap="round" />
+      <Rect x={-94} y={-34} width={62} height={56} rx={14} fill={c.mango} />
+      <Rect x={-82} y={-25} width={10} height={38} rx={5} fill={c.straw} />
+      <Rect x={34} y={-28} width={66} height={68} rx={16} fill={c.violet} />
+      <Path d="M44 -6H56M44 18H56" stroke={c.ink} strokeWidth={9} strokeLinecap="round" />
+      <Rect x={76} y={-16} width={10} height={44} rx={5} fill={c.lilac} />
+    </Placed>
+  );
+}
+
+/** Feuilles de longueurs et d'angles inégaux : une plante, jamais une rosace. */
+const FRONDS = [
+  { angle: 14, size: 0.94 },
+  { angle: 150, size: 0.84 },
+  { angle: 238, size: 1 },
+  { angle: 68, size: 0.8 },
+  { angle: 196, size: 0.66 },
+  { angle: 292, size: 0.78 },
+  { angle: 110, size: 0.96 },
+  { angle: 336, size: 0.62 },
+];
+
+/** Plante en pot, vue de dessus. */
+export function Plant(props: DeskObjectProps) {
+  const leaf = 'M0 -2C-30 -14 -34 -50 -4 -80C28 -56 30 -18 0 -2Z';
+  return (
+    <Placed {...props} shadow={<Circle r={62} fill={c.shadow} />}>
+      <Circle r={60} fill={c.tea} />
+      <Circle r={50} fill={c.woodDark} />
+      {FRONDS.map(({ angle, size }, index) => (
+        <G key={angle} transform={`rotate(${angle}) scale(${size})`}>
+          <Path d={leaf} fill={index % 3 === 2 ? c.lilac : index % 3 ? c.violetDeep : c.violet} />
+          <Path
+            d="M0 -10Q2 -36 -3 -62"
+            fill="none"
+            stroke={index % 3 === 2 ? c.violet : c.lilac}
+            strokeWidth={3}
+            strokeLinecap="round"
+          />
+        </G>
+      ))}
+    </Placed>
+  );
+}

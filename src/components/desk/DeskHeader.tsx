@@ -6,13 +6,48 @@ import { IconButton } from '../actions/IconButton';
 import { AmaniMark } from '../brand/AmaniMark';
 import { BackRow } from '../layout/BackRow';
 import { ProText } from '../text/ProText';
-import { ClosedNotebook, Cup, Glasses, Phone } from './objects';
+import {
+  Armchair,
+  Calendar,
+  ClosedNotebook,
+  Coin,
+  Cup,
+  Envelope,
+  Phone,
+  Receipt,
+} from './objects';
+
+/** Un objet par partie de l'application : on reconnaît la page avant de lire son titre. */
+const objects = {
+  /** Journée */
+  cup: <Cup x={60} y={62} scale={0.95} rotate={-18} />,
+  /** Agenda */
+  calendar: <Calendar x={62} y={72} scale={0.74} rotate={-10} />,
+  /** Personnes suivies */
+  armchair: <Armchair x={64} y={62} scale={0.8} rotate={-14} />,
+  /** Messages */
+  envelope: <Envelope x={66} y={62} scale={0.64} rotate={-10} />,
+  /** Revenus */
+  coins: (
+    <>
+      <Coin x={74} y={38} scale={0.82} rotate={12} />
+      <Coin x={40} y={70} scale={0.92} rotate={-10} />
+      <Coin x={88} y={84} scale={0.86} rotate={4} />
+    </>
+  ),
+  /** Réclamations */
+  receipt: <Receipt x={62} y={82} scale={0.78} rotate={-10} />,
+  /** Une demande à écrire */
+  notebook: <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />,
+  /** Retraits */
+  phone: <Phone face="call" x={58} y={78} scale={0.8} rotate={-12} />,
+} as const;
 
 export interface DeskHeaderProps {
   title: string;
   summary?: string;
   /** Objet posé au bord de la table. */
-  object?: 'cup' | 'notebook' | 'glasses' | 'phone';
+  object?: keyof typeof objects;
   onOpenAlerts?: () => void;
   /** Page ouverte depuis un onglet : la flèche de retour remplace le logo. */
   onBack?: () => void;
@@ -59,15 +94,7 @@ function Header({
           style={{ position: 'absolute', right: -14, bottom: 0 }}
         >
           <Svg width={124} height={104} viewBox="0 0 124 104" accessible={false}>
-            {object === 'cup' ? (
-              <Cup x={60} y={62} scale={0.95} rotate={-18} />
-            ) : object === 'notebook' ? (
-              <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />
-            ) : object === 'glasses' ? (
-              <Glasses x={56} y={62} scale={0.86} rotate={-14} />
-            ) : (
-              <Phone face="call" x={58} y={78} scale={0.8} rotate={-12} />
-            )}
+            {objects[object]}
           </Svg>
         </View>
       ) : null}

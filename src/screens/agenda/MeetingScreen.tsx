@@ -188,7 +188,7 @@ function Page({ plain, mode, busy, onBack, children }: PageProps) {
   }
   return (
     <DeskPage
-      scene={mode === 'Messages' ? 'work' : 'interview'}
+      scene={mode === 'Messages' ? 'bubbles' : 'interview'}
       onBack={onBack}
       backDisabled={busy}
       heading="Agenda"

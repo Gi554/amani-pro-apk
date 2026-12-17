@@ -269,7 +269,7 @@ interface ResultProps extends Pick<WithdrawScreenProps, 'currency' | 'onOpenHist
 function Result({ result, request, currency, onOpenHistory, onBack }: ResultProps) {
   const recorded = result === 'recorded';
   return (
-    <DeskPage scene={recorded ? 'review' : 'returned'}>
+    <DeskPage scene={recorded ? 'transfer' : 'unplugged'}>
       <View accessibilityLiveRegion="assertive" style={{ gap: spacing.xs }}>
         <ProText variant="title">
           {recorded ? 'Demande enregistrée' : 'Demande non confirmée'}

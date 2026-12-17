@@ -60,7 +60,7 @@ export function RequestScreen({
   const stale = mustReread(error) || doubted === link || !link.pending;
   return (
     <DeskPage
-      scene="returned"
+      scene="request"
       onBack={back}
       backDisabled={busy}
       heading={peopleWords[role].title}
