@@ -1,3 +1,7 @@
+import {useFonts} from 'expo-font';
+import {ThemeProvider,fontAssets} from './src/theme';
+import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
+  SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
@@ -50,14 +54,17 @@ const errors:Record<string,string>={
   storage:'Impossible de confirmer la déconnexion. Réessayez avant de changer de compte.',
 };
 
-// Temporary integration surface while the dedicated screens are being designed.
+// The registration form and signed-in workspace still use temporary integration views.
 export default function App(){
   const state=useSyncExternalStore(session.subscribe,session.snapshot);
   const [registering,setRegistering]=useState(false);
   const [email,setEmail]=useState('');
-  const [password,setPassword]=useState('');
-  const [confirmation,setConfirmation]=useState('');
-  const [code,setCode]=useState('');
+  const [fontsLoaded,fontError]=useFonts(fontAssets);
+  const [authError,setAuthError]=useState<AuthError>();
+  const [forgot,setForgot]=useState(false);
+  const [changed,setChanged]=useState(false);
+  const [resending,setResending]=useState(false);
+  const [resent,setResent]=useState(false);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [visible,setVisible]=useState(AppState.currentState==='active');
@@ -89,13 +96,14 @@ export default function App(){
 
   async function perform(action:()=>Promise<void>,success='',fallback=''){
     const version=++sequence.current;
-    setBusy(true);setNotice('');
+    setBusy(true);setNotice('');setAuthError(undefined);setChanged(false);setResent(false);
     try{
       await action();
       if(version===sequence.current)setNotice(success);
     }catch(error){
       if(version===sequence.current){
         const reason=error instanceof Error?error.message:'';
+        setAuthError(toAuthError(reason));
         setNotice(fallback||errors[reason]||'Vérification impossible. Réessayez dans un instant.');
       }
     }finally{
@@ -109,7 +117,7 @@ export default function App(){
       if(!active){
         sequence.current++;
         session.lock();
-        setBusy(false);setNotice('');setPassword('');setConfirmation('');setCode('');setEmail('');
+        setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
         void perform(session.restore);
       }
@@ -121,74 +129,57 @@ export default function App(){
   function logout(){
     picker.current++;
     setDraft(undefined);
-    setPassword('');setConfirmation('');setCode('');setEmail('');
-    setRegistering(false);
+    setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
+    setForgot(false);setRegistering(false);
     void perform(session.logout,'',errors.storage);
   }
   const button=(title:string,onPress:()=>void)=>
     <Button title={title} color="#174D43" disabled={busy} onPress={onPress}/>;
 
-  return <SafeAreaProvider><SafeAreaView style={styles.page}>
+  function auth(){
+    if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
+    if(state.step==='clear-failed')return <SignOutFailedScreen retrying={busy} onRetry={logout}/>;
+    if(state.step==='locked')return <LockedScreen error={authError} unlocking={busy}
+      onUnlock={()=>void perform(session.unlock)} onChangeAccount={logout}/>;
+    if(state.step==='recovery')return <ResetPasswordScreen error={authError} submitting={busy}
+      onSubmit={(code,password,confirmation)=>void perform(async()=>{
+        await session.reset(code,password,confirmation);
+        setChanged(true);
+      })} onBack={logout}/>;
+    if(state.step==='code')return <CodeScreen purpose={state.purpose} uncertain={state.uncertain}
+      submitting={busy&&!resending} resending={busy&&resending} resent={resent} error={authError}
+      onSubmit={code=>void perform(()=>session.verify(code))}
+      onResend={state.purpose==='ACCOUNT_VERIFICATION'?()=>{
+        setResending(true);
+        void perform(async()=>{await session.resend();setResent(true);}).finally(()=>setResending(false));
+      }:undefined} onRestart={logout}/>;
+    if(state.step!=='login')return null;
+    if(forgot)return <ForgotPasswordScreen initialEmail={email} error={authError} submitting={busy}
+      onSubmit={address=>void perform(async()=>{
+        await session.forgot(address);
+        setForgot(false);setEmail('');
+      })}
+      onBack={()=>{setForgot(false);setAuthError(undefined);}}/>;
+    return <LoginScreen testOnly initialEmail={email} error={authError} submitting={busy} passwordChanged={changed}
+      onSubmit={(address,password)=>void perform(async()=>{
+        await session.login(address,password);
+        setEmail('');
+      })}
+      onForgotPassword={address=>{setEmail(address);setForgot(true);setAuthError(undefined);setChanged(false);}}
+      onCreateAccount={()=>{setRegistering(true);setEmail('');setAuthError(undefined);setNotice('');setChanged(false);}}/>;
+  }
+
+  return <SafeAreaProvider><ThemeProvider>
+    {visible&&(fontsLoaded||fontError)&&!(registering&&state.step==='login')&&state.step!=='verified'&&auth()}
+    {((registering&&state.step==='login')||state.step==='verified')&&<SafeAreaView style={styles.page}>
     <StatusBar barStyle="dark-content"/>
     {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} notice={notice}
-      back={()=>{setRegistering(false);setNotice('');}}
+      back={()=>{setRegistering(false);setNotice('');setAuthError(undefined);}}
       submit={prepare=>void perform(async()=>{await session.register(prepare());setRegistering(false);})}/>}
-    {visible&&!(registering&&state.step==='login')&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    {visible&&state.step==='verified'&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
-      {state.step==='loading'&&!busy&&button('Réessayer',()=>void perform(session.restore))}
-      {state.step==='login'&&<>
-        <Text style={styles.title}>Connexion professionnelle</Text>
-        <TextInput style={styles.input} accessibilityLabel="Adresse e-mail" placeholder="Adresse e-mail"
-          keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email}
-          editable={!busy} onChangeText={setEmail}/>
-        <TextInput style={styles.input} accessibilityLabel="Mot de passe" placeholder="Mot de passe"
-          secureTextEntry autoComplete="off" value={password} editable={!busy} onChangeText={setPassword}/>
-        {button('Recevoir le code',()=>{
-          setPassword('');
-          void perform(()=>session.login(email,password).then(()=>setEmail('')));
-        })}
-        {button('Mot de passe oublié',()=>{
-          setPassword('');
-          void perform(()=>session.forgot(email).then(()=>setEmail('')));
-        })}
-        {button('Créer un compte',()=>{setNotice('');setPassword('');setEmail('');setRegistering(true);})}
-      </>}
-      {state.step==='recovery'&&<>
-        <Text style={styles.title}>Nouveau mot de passe</Text>
-        <Text style={styles.text}>Si un compte existe pour cette adresse, vous recevrez un code à six chiffres.</Text>
-        <TextInput style={styles.input} accessibilityLabel="Code de réinitialisation" placeholder="Code à six chiffres"
-          keyboardType="number-pad" secureTextEntry maxLength={6} editable={!busy} value={code} onChangeText={setCode}/>
-        <TextInput style={styles.input} accessibilityLabel="Nouveau mot de passe" placeholder="Nouveau mot de passe"
-          secureTextEntry autoComplete="off" editable={!busy} value={password} onChangeText={setPassword}/>
-        <TextInput style={styles.input} accessibilityLabel="Confirmer le nouveau mot de passe" placeholder="Confirmer le mot de passe"
-          secureTextEntry autoComplete="off" editable={!busy} value={confirmation} onChangeText={setConfirmation}/>
-        {button('Modifier mon mot de passe',()=>{
-          setPassword('');setConfirmation('');setCode('');
-          void perform(()=>session.reset(code,password,confirmation),'Mot de passe modifié. Connectez-vous pour continuer.');
-        })}
-        {button('Retour à la connexion',logout)}
-      </>}
-      {state.step==='code'&&<>
-        <Text style={styles.title}>{state.purpose==='LOGIN_2FA'?'Confirmer la connexion':'Activer mon compte'}</Text>
-        {state.uncertain&&<Text style={styles.text}>Envoi non confirmé. Vérifiez vos e-mails avant de déposer un autre dossier. Si aucun code n’arrive, essayez de vous connecter.</Text>}
-        <Text style={styles.text}>Saisissez les six chiffres reçus par e-mail.</Text>
-        <TextInput style={styles.input} accessibilityLabel="Code à six chiffres" keyboardType="number-pad"
-          secureTextEntry maxLength={6} editable={!busy} value={code} onChangeText={setCode}/>
-        {button('Valider',()=>{setCode('');void perform(()=>session.verify(code));})}
-        {state.purpose==='ACCOUNT_VERIFICATION'&&button('Renvoyer le code',()=>void perform(session.resend,'Nouveau code envoyé.'))}
-        {button('Recommencer la connexion',logout)}
-      </>}
-      {state.step==='clear-failed'&&<>
-        <Text style={styles.title}>Déconnexion incomplète</Text>
-        {button('Réessayer la déconnexion',logout)}
-      </>}
-      {state.step==='locked'&&<>
-        <Text style={styles.title}>Espace verrouillé</Text>
-        {button('Déverrouiller',()=>void perform(session.unlock))}
-        {button('Changer de compte',logout)}
-      </>}
-      {state.step==='verified'&&<View style={styles.section}>
+      <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
           choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
@@ -229,10 +220,10 @@ export default function App(){
           </>:button('Ajouter un justificatif',()=>void pickDocument())}
         </>}
         {button('Se déconnecter',logout)}
-      </View>}
+      </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
     </ScrollView>}
-  </SafeAreaView></SafeAreaProvider>;
+  </SafeAreaView>}</ThemeProvider></SafeAreaProvider>;
 }
 
 const styles=StyleSheet.create({
