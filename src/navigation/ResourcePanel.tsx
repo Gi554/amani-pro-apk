@@ -5,6 +5,20 @@ import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
 import type {File} from 'expo-file-system';
 
+import {videoHost} from '../api/proApi';
+import {downloadMedia,type PreviewLoader} from '../services/attachment';
+import {session} from './proRuntime';
+import {VoicePlayer} from './VoicePlayer';
+import {AttachmentButton} from './AttachmentButton';
+
+function media(kind:string,id:string,load:PreviewLoader){
+  if(kind==='AUDIO'||kind==='PODCAST')return <VoicePlayer key={id} id={id} mine={false} load={load}/>;
+  return <AttachmentButton key={id} id={id} mine={false} kind={kind==='IMAGE'||kind==='VIDEO'?kind:'FILE'} load={load}/>;
+}
+function saved(row:Resource){
+  return row.linkHost?<Text>Vidéo externe · {row.linkHost}</Text>:
+    media(row.kind,row.id+'-'+row.stamp,s=>session.resourceFile(row.id,downloadMedia,s));
+}
 type Props={archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
   save:(input:ResourceDraft)=>Promise<boolean>};
 export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove,save}:Props){
@@ -12,6 +26,7 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
   const [description,setDescription]=useState('');
   const [video,setVideo]=useState('');
   const [editing,edit]=useState<Resource>();
+  const [selected,select]=useState<number>();
   const [preview,check]=useState(false);
   const [podcast,toggle]=useState(false);
   const [problem,warn]=useState('');
@@ -24,7 +39,7 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
   const button=(label:string,action:()=>void)=><Button title={label} onPress={action} color="#174D43" disabled={busy}/>;
   function reset(row?:Resource){
     setTitle(row?.title??'');setDescription(row?.description??'');edit(row);
-    setVideo('');check(false);warn('');remove();void recorder?.cancel();
+    select(undefined);toggle(false);setVideo('');check(false);warn('');remove();void recorder?.cancel();
   }
   function submit(){
     const draft={title,description,kind};
@@ -41,6 +56,10 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
       {!data.rows.length&&<Text>Aucune ressource enregistrée.</Text>}
       {data.rows.map(item=><View key={item.id}>
         <Text>{item.title} · {!item.active?'Archivé':item.published?'Publié':'Brouillon'}</Text>
+        {item.active&&!preview&&!editing&&!voice&&!recording&&<>
+          {button(selected===item.id?'Fermer l’aperçu':'Voir la ressource',()=>select(selected===item.id?undefined:item.id))}
+          {selected===item.id&&<><Text>{item.description}</Text>{saved(item)}</>}
+        </>}
         {item.active&&item.published&&!recording&&!editing&&button('Dépublier',()=>Alert.alert(
           'Retirer cette ressource de la publication ?',item.title+' restera dans vos brouillons.',
           [{text:'Annuler',style:'cancel'},{text:'Dépublier',onPress:()=>unpublish(item.id)}]))}
@@ -52,7 +71,15 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
       {preview?<>
         <Text accessibilityRole="header">Aperçu · {kind}</Text>
         <Text>{title}</Text><Text>{description}</Text>
-        <Text>{file?.name??(voice?'Enregistrement vocal':video)}</Text>
+        {editing?saved(editing):voice?
+          button('Écouter ou mettre en pause',()=>void recorder?.monitor('toggle').catch(()=>warn('Lecture indisponible.'))):
+          file&&upload?<><Text>{file.name}</Text>{media(kind,file.uri,async signal=>{
+            const size=file.size;
+            if(signal.aborted||describeAttachment(file).part.type!==upload.part.type)throw Error('invalid-file');
+            const bytes=await file.bytes();
+            if(signal.aborted||bytes.length!==size){bytes.fill(0);throw Error('invalid-size');}
+            return {bytes,mime:upload.part.type};
+          })}</>:<Text>Vidéo externe · {videoHost(video)}</Text>}
         {button('Enregistrer en brouillon',submit)}
         {button('Corriger',()=>check(false))}
       </>:<>
@@ -75,7 +102,8 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
         <TextInput accessibilityLabel="Description" placeholder="Description" value={description} onChangeText={setDescription} multiline/>
         {button('Prévisualiser',()=>{
           if(!title.trim()||recording||(!editing&&!file&&!voice&&!video.trim())){warn('Ajoutez un titre et un contenu.');return;}
-          warn('');check(true);
+          if(!editing&&!voice&&!file&&!videoHost(video)){warn('Vérifiez le lien vidéo HTTPS.');return;}
+          select(undefined);warn('');check(true);
         })}
         {button('Annuler',()=>reset())}
       </>}

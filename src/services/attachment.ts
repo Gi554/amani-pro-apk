@@ -14,7 +14,14 @@ export function createAttachment(get:Get,origin:string,download:Download=fetch){
     const item=data as Record<string,unknown>|null;
     if(status!==200||item?.conversation!==thread||item.id!==id||typeof item.file!=='string'||
        !['FILE','AUDIO','VIDEO','IMAGE'].includes(String(item.type)))throw Error('invalid-attachment');
-    const url=new URL(item.file,origin);
+    return downloadMedia(item.file,origin,signal,download);
+  };
+}
+
+export type PreviewLoader=(signal:AbortSignal)=>Promise<{bytes:Uint8Array;mime:string}>;
+export async function downloadMedia(path:string,origin:string,signal:AbortSignal,download:Download=fetch){
+    if(signal.aborted)throw Error('cancelled');
+    const url=new URL(path,origin);
     if(url.protocol!=='https:'||url.origin!==origin||url.username||url.password||url.search||url.hash||
       !/^\/api\/media\/[A-Za-z0-9_.:-]+\/[^/]+$/.test(url.pathname))throw Error('invalid-media-url');
     const reply=await download(url.href,{signal,credentials:'omit',redirect:'error'});
@@ -25,7 +32,6 @@ export function createAttachment(get:Get,origin:string,download:Download=fetch){
     const limit=32*1024*1024;
     if(Number(reply.headers.get('content-length'))>limit)throw Error('too-large');
     const bytes=new Uint8Array(await reply.arrayBuffer());
-    if(signal.aborted||!bytes.length||bytes.length>limit)throw Error('invalid-size');
+    if(signal.aborted||!bytes.length||bytes.length>limit){bytes.fill(0);throw Error('invalid-size');}
     return {bytes,mime,extension};
-  };
 }

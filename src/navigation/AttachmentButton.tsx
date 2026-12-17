@@ -12,7 +12,7 @@ const reader=requireOptionalNativeModule<{
 }>('AmaniAttachment');
 let sequence=0;
 const labels={IMAGE:'Voir l’image',VIDEO:'Lire la vidéo',FILE:'Ouvrir le document'};
-export function AttachmentButton({id,kind,mine}:{id:string;kind:keyof typeof labels;mine:boolean}){
+export function AttachmentButton({id,kind,mine,load}:{load?:import('../services/attachment').PreviewLoader;id:string;kind:keyof typeof labels;mine:boolean}){
   const [busy,setBusy]=useState(false);
   const [failed,warn]=useState(false);
   const task=useRef<{key:string;ctrl:AbortController}|undefined>(undefined);
@@ -36,7 +36,7 @@ export function AttachmentButton({id,kind,mine}:{id:string;kind:keyof typeof lab
     task.current=job;
     setBusy(true);warn(false);
     try{
-      const file=await session.messageFile(id,kind,createAttachment,job.ctrl.signal);
+      const file=load?await load(job.ctrl.signal):await session.messageFile(id,kind,createAttachment,job.ctrl.signal);
       try{
         if(task.current!==job||AppState.currentState!=='active')return;
         await reader.open(job.key,file.mime,file.bytes);
