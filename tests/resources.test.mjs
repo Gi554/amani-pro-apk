@@ -91,12 +91,12 @@ test('archiving refuses reassignment and publication, never repeats an unconfirm
     assert.equal(calls.filter(c=>c.method==='DELETE').length,stale?0:1);
   }
 });
-import {downloadMedia} from '../src/services/attachment.ts';
+import {downloadResource} from '../src/services/attachment.ts';
 const video={...item,file_url:'/api/media/signature/clip.mp4'};
 test('resource preview checks detail and uses a credential-free signed download',async()=>{
   const {session,calls,stored}=await setup(profile,[200,profile],[200,[video]],[200,video]);
   await session.openLibrary();
-  const file=await session.resourceFile(1,(url,origin,s)=>downloadMedia(url,origin,s,async(path,opts)=>{
+  const file=await session.resourceFile(1,(url,origin,s)=>downloadResource(url,origin,s,async(path,opts)=>{
     assert.equal(path,origin+video.file_url);
     assert.equal(opts.credentials,'omit');
     assert.equal(opts.redirect,'error');
@@ -132,5 +132,20 @@ test('external video retains only host and cannot trigger download',async()=>{
   await session.openLibrary();
   assert.equal(session.snapshot().library.rows[0].linkHost,'example.invalid');
   assert.doesNotMatch(JSON.stringify(session.snapshot()),/secret/);
-  await assert.rejects(session.resourceFile(1,downloadMedia,new AbortController().signal));
+  await assert.rejects(session.resourceFile(1,downloadResource,new AbortController().signal));
+});
+test('library accepts the server content path but never a different storage folder or host',async()=>{
+  const origin='https://example.invalid',signal=new AbortController().signal;
+  const path='/media/contents/files/s%C3%A9ance.pdf';
+  for(const source of [path,origin+path]){
+    const result=await downloadResource(source,origin,signal,async(url,options)=>{
+      assert.equal(url,origin+path);
+      assert.equal(options.credentials,'omit');
+      return new Response('demo',{headers:{'content-type':'application/pdf'}});
+    });
+    assert.equal(result.extension,'pdf');
+  }
+  for(const invalid of ['https://outside.invalid'+path,'/media/messages/demo.pdf',path+'?x',path+'%2Fmore',path+'%255Cmore']){
+    await assert.rejects(downloadResource(invalid,origin,signal,()=>assert.fail()),/invalid-media-url/);
+  }
 });

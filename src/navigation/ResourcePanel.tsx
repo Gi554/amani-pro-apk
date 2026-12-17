@@ -6,7 +6,7 @@ import {useVoiceRecorder} from './useVoiceRecorder';
 import type {File} from 'expo-file-system';
 
 import {videoHost} from '../api/proApi';
-import {downloadMedia,type PreviewLoader} from '../services/attachment';
+import {downloadResource,type PreviewLoader} from '../services/attachment';
 import {session} from './proRuntime';
 import {VoicePlayer} from './VoicePlayer';
 import {AttachmentButton} from './AttachmentButton';
@@ -17,7 +17,7 @@ function media(kind:string,id:string,load:PreviewLoader){
 }
 function saved(row:Resource){
   return row.linkHost?<Text>Vidéo externe · {row.linkHost}</Text>:
-    media(row.kind,row.id+'-'+row.stamp,s=>session.resourceFile(row.id,downloadMedia,s));
+    media(row.kind,row.id+'-'+row.stamp,s=>session.resourceFile(row.id,downloadResource,s));
 }
 export type ResourceForm={title:string;description:string;podcast:boolean;video:string};
 type Props={initial?:ResourceForm;archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:(form:ResourceForm)=>void;remove:()=>void;

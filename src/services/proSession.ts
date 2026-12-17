@@ -591,7 +591,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   async function audio(message:string,create:typeof import('./attachment').createAttachment,s:AbortSignal){
     return (await messageFile(message,'AUDIO',create,s)).bytes;
   }
-  async function resourceFile(id:number,load:typeof import('./attachment').downloadMedia,s:AbortSignal){
+  async function resourceFile(id:number,load:typeof import('./attachment').downloadResource,s:AbortSignal){
     if(state.step!=='verified'||!state.approved||!state.library)throw Error('denied');
     const {identity,library}=state;
     const row=library.rows.find(item=>item.id===id);

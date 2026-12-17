@@ -7,24 +7,29 @@ const formats:Record<string,string>={
 type Download=(url:string,options:RequestInit)=>Promise<Response>;
 type Get=(path:string,signal?:AbortSignal)=>Promise<{status:number;data:unknown}>;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export function createAttachment(get:Get,origin:string,download:Download=fetch){
+export function createAttachment(get:Get,origin:string,fetchFile:Download=fetch){
   return async function load(thread:string,id:string,signal:AbortSignal){
     if(!uuid.test(thread)||!uuid.test(id))throw Error('invalid-message');
     const {status,data}=await get('/api/messaging/messages/'+id+'/',signal);
     const item=data as Record<string,unknown>|null;
     if(status!==200||item?.conversation!==thread||item.id!==id||typeof item.file!=='string'||
        !['FILE','AUDIO','VIDEO','IMAGE'].includes(String(item.type)))throw Error('invalid-attachment');
-    return downloadMedia(item.file,origin,signal,download);
+    return download(item.file,origin,signal,fetchFile,false);
   };
 }
 
 export type PreviewLoader=(signal:AbortSignal)=>Promise<{bytes:Uint8Array;mime:string}>;
-export async function downloadMedia(path:string,origin:string,signal:AbortSignal,download:Download=fetch){
+export function downloadResource(path:string,origin:string,signal:AbortSignal,fetchFile:Download=fetch){
+  return download(path,origin,signal,fetchFile,true);
+}
+async function download(path:string,origin:string,signal:AbortSignal,fetchFile:Download,resource:boolean){
     if(signal.aborted)throw Error('cancelled');
     const url=new URL(path,origin);
+    const signed=/^\/api\/media\/[A-Za-z0-9_.:-]+\/[^/]+$/.test(url.pathname);
+    const library=resource&&/^\/media\/contents\/files\/[^/]+$/.test(url.pathname);
     if(url.protocol!=='https:'||url.origin!==origin||url.username||url.password||url.search||url.hash||
-      !/^\/api\/media\/[A-Za-z0-9_.:-]+\/[^/]+$/.test(url.pathname))throw Error('invalid-media-url');
-    const reply=await download(url.href,{signal,credentials:'omit',redirect:'error'});
+      (!signed&&!library)||/%(?:2f|5c|25|00)/i.test(url.pathname))throw Error('invalid-media-url');
+    const reply=await fetchFile(url.href,{signal,credentials:'omit',redirect:'error'});
     if(!reply.ok||reply.redirected||signal.aborted)throw Error('attachment-unavailable');
     const mime=reply.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()??'';
     const extension=formats[mime];

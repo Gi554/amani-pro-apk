@@ -543,7 +543,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       }
       return {items,page,more:!!data.next};
     },
-    async resourceFile(access:string,user:number,base:Resource,s:AbortSignal,load:typeof import('../services/attachment').downloadMedia){
+    async resourceFile(access:string,user:number,base:Resource,s:AbortSignal,load:typeof import('../services/attachment').downloadResource){
       const {status,data}=await request('/api/contents/'+base.id+'/',s,undefined,access);
       const row=status===200&&resource(data,user);
       const path=data?.file_url||data?.file;
