@@ -66,3 +66,22 @@ test('unconfirmed cancellation is never retried',async()=>{
   await assert.rejects(session.changeMeeting({id:2,action:'cancel'}),/agenda-unknown/);
   assert.equal(calls.filter(c=>c.method==='POST').length,1);
 });
+test('start and complete are separate transitions with a confirmed refresh',async()=>{
+  const active={...pending,status:'IN_PROGRESS'};
+  const done={...pending,status:'COMPLETED'};
+  const {session,calls}=await opened([200,pending],[200,active],[200,[active]],
+    [200,profile],[200,active],[200,done],[200,[done]]);
+  await session.changeMeeting({id:2,action:'start'});
+  assert.equal(session.snapshot().agenda.entries[0].code,'IN_PROGRESS');
+  await session.changeMeeting({id:2,action:'complete'});
+  assert.equal(session.snapshot().agenda.entries[0].code,'COMPLETED');
+  assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>new URL(c.path).pathname),
+    ['/api/consultations/2/start/','/api/consultations/2/complete/']);
+});
+test('no premature closure or second start of a changed appointment',async()=>{
+  for(const action of ['complete','start']){
+    const {session,calls}=await opened([200,{...pending,status:'IN_PROGRESS'}]);
+    await assert.rejects(session.changeMeeting({id:2,action}));
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
