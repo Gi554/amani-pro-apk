@@ -16,6 +16,7 @@ import {
   Gathering,
   Phone,
   Receipt,
+  Tray,
 } from './objects';
 
 /** Un objet par partie de l'application : on reconnaît la page avant de lire son titre. */
@@ -40,6 +41,8 @@ const objects = {
   receipt: <Receipt x={62} y={82} scale={0.78} rotate={-10} />,
   /** Une demande à écrire */
   notebook: <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />,
+  /** Espace */
+  tray: <Tray x={66} y={66} scale={0.68} rotate={-9} />,
   /** Groupes de parole */
   gathering: <Gathering x={62} y={62} scale={0.62} />,
   /** Retraits */

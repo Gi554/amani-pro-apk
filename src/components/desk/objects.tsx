@@ -729,3 +729,87 @@ export function Gathering({ empty = false, ...props }: DeskObjectProps & { empty
     </Placed>
   );
 }
+
+/** Plateau de rangement : chaque chose a sa case. */
+export function Tray(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-84} y={-62} width={168} height={124} rx={16} fill={c.shadow} />}
+    >
+      <Rect x={-84} y={-62} width={168} height={124} rx={16} fill={c.wood} />
+      <Rect x={-74} y={-52} width={84} height={46} rx={8} fill={c.woodDark} />
+      <Rect x={-74} y={4} width={84} height={48} rx={8} fill={c.woodDark} />
+      <Rect x={20} y={-52} width={54} height={104} rx={8} fill={c.woodDark} />
+      <Circle cx={-50} cy={-29} r={15} fill={c.mango} />
+      <Circle cx={-50} cy={-29} r={10} fill={c.straw} />
+      <Circle cx={-18} cy={-29} r={15} fill={c.mango} />
+      <Circle cx={-18} cy={-29} r={10} fill={c.straw} />
+      <Rect x={-64} y={13} width={64} height={30} rx={5} fill={c.lavender} />
+      <Path d="M-54 22H-24M-54 33H-12" stroke={c.violet} strokeWidth={4} strokeLinecap="round" />
+      <Rect x={30} y={-42} width={11} height={84} rx={5.5} fill={c.violet} />
+      <Rect x={30} y={-14} width={11} height={7} fill={c.mango} />
+      <Rect x={52} y={-42} width={11} height={84} rx={5.5} fill={c.lilac} />
+    </Placed>
+  );
+}
+
+const HEADBAND = 'M-52 18C-56 -62 56 -62 52 18';
+
+/** Casque audio. */
+export function Headphones(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={
+        <>
+          <Path d={HEADBAND} fill="none" stroke={c.shadow} strokeWidth={16} />
+          <Rect x={-68} y={4} width={34} height={58} rx={15} fill={c.shadow} />
+          <Rect x={34} y={4} width={34} height={58} rx={15} fill={c.shadow} />
+        </>
+      }
+    >
+      <Path d={HEADBAND} fill="none" stroke={c.violet} strokeWidth={16} strokeLinecap="round" />
+      <Path d="M-30 -32C-14 -44 14 -44 30 -32" fill="none" stroke={c.lilac} strokeWidth={5} strokeLinecap="round" />
+      <Rect x={-68} y={4} width={34} height={58} rx={15} fill={c.lavender} />
+      <Rect x={34} y={4} width={34} height={58} rx={15} fill={c.lavender} />
+      <Rect x={-46} y={10} width={14} height={46} rx={7} fill={c.mango} />
+      <Rect x={32} y={10} width={14} height={46} rx={7} fill={c.mango} />
+    </Placed>
+  );
+}
+
+/** Fiche vidéo. */
+export function Clip(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-62} y={-44} width={124} height={88} rx={12} fill={c.shadow} />}
+    >
+      <Rect x={-62} y={-44} width={124} height={88} rx={12} fill={c.white} />
+      <Rect x={-52} y={-34} width={104} height={52} rx={7} fill={c.violet} />
+      <Path d="M-9 -22L14 -8L-9 6Z" fill={c.mango} />
+      <Path d="M-48 31H48" stroke={c.lavender} strokeWidth={6} strokeLinecap="round" />
+      <Path d="M-48 31H-10" stroke={c.violetDeep} strokeWidth={6} strokeLinecap="round" />
+    </Placed>
+  );
+}
+
+/** Carte de visite : l'onde d'Amani tient lieu de portrait. */
+export function NameCard(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-76} y={-46} width={152} height={92} rx={12} fill={c.shadow} />}
+    >
+      <Rect x={-76} y={-46} width={152} height={92} rx={12} fill={c.white} />
+      <Rect x={-64} y={-32} width={50} height={50} rx={12} fill={c.lavender} />
+      <G transform="translate(-58 -7) scale(0.32)">
+        <Path d={WAVE} fill="none" stroke={c.violet} strokeWidth={17} strokeLinecap="round" />
+      </G>
+      <Path d="M2 -23H54" stroke={c.violetDeep} strokeWidth={8} strokeLinecap="round" />
+      <Path d="M2 -4H42M2 12H54" stroke={c.lilac} strokeWidth={5} strokeLinecap="round" />
+      <Rect x={-64} y={28} width={128} height={6} rx={3} fill={c.mango} />
+    </Placed>
+  );
+}
