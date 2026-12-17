@@ -2,6 +2,7 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
+import {LinksPanel} from './src/navigation/LinksPanel';
 import {DayPanel} from './src/navigation/DayPanel';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -18,6 +19,8 @@ const errors:Record<string,string>={
   'agenda-unknown':'Résultat incertain. Vérifiez votre agenda avant toute nouvelle tentative.',
   'reload-agenda':'Modification enregistrée. Rouvrez votre agenda pour actualiser la liste.',
   interval:'Vérifiez le début et la fin du créneau.',
+  'link-check':'Décision à vérifier. Rechargez les demandes avant de réessayer.',
+  'link-changed':'Cette demande a changé. Actualisez la liste.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -191,6 +194,9 @@ export default function App(){
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
+        {state.approved&&<LinksPanel links={state.links} busy={busy}
+          open={page=>void perform(()=>session.openLinks(page))}
+          decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
         {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
           choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
           act={change=>{if(session.snapshot()===state)void perform(()=>session.changeMeeting(change),'Rendez-vous mis à jour.');}}

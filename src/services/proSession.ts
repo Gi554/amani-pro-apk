@@ -1,12 +1,12 @@
 import type {prepareRegistration,evidencePart} from './registration';
-import type {createProApi, Reply, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
+import type {createProApi, Reply, Links, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -404,7 +404,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'day'>>>){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'day'|'links'>>>){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -419,6 +419,23 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
         current(s);
         if(error instanceof Error&&error.message==='denied')update({step:'locked'});
         throw error;
+      }
+    });
+  }
+  function openLinks(page=1){
+    return work(async(access,previous,s)=>({links:await api.links(access,previous.identity.profileId,page,s)}));
+  }
+  function decideLink(id:number,decision:'accept'|'reject'){
+    return work(async(access,previous,s)=>{
+      const link=previous.links?.rows.find(item=>item.id===id);
+      if(!link?.pending)throw Error('link-changed');
+      const owner=previous.identity.profileId;
+      await api.decide(access,owner,link,decision,s);
+      current(s);
+      try{return {links:await api.links(access,owner,1,s)};}
+      catch(error){
+        if(error instanceof Error&&error.message==='denied')throw error;
+        throw Error('link-check');
       }
     });
   }
@@ -483,6 +500,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
