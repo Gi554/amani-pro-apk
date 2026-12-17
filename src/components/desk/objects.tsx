@@ -1,0 +1,232 @@
+import type { ReactNode } from 'react';
+import { Circle, G, Path, Rect } from 'react-native-svg';
+import { deskColors as c } from '../../theme';
+
+/**
+ * Objets vus de dessus, à placer dans une scène. La lumière vient du haut à gauche :
+ * chaque objet porte une ombre nette, en bas à droite.
+ */
+export interface DeskObjectProps {
+  x: number;
+  y: number;
+  scale?: number;
+  rotate?: number;
+}
+
+const SHADOW_OFFSET = 'translate(7 9)';
+const SHADOW_OPACITY = 0.28;
+
+/** L'onde d'Amani, reprise du fil de la journée. */
+const WAVE =
+  'M0 0C10 0 12 -16 22 -16S34 14 46 14S60 -18 72 -18S86 8 96 8S108 0 118 0';
+
+function Placed({
+  x,
+  y,
+  scale = 1,
+  rotate = 0,
+  shadow,
+  children,
+}: DeskObjectProps & { shadow?: ReactNode; children: ReactNode }) {
+  return (
+    <G transform={`translate(${x} ${y}) scale(${scale})`}>
+      {/* Le décalage ne tourne pas avec l'objet : la lumière vient toujours du même côté. */}
+      {shadow ? (
+        <G transform={`${SHADOW_OFFSET} rotate(${rotate})`} opacity={SHADOW_OPACITY}>
+          {shadow}
+        </G>
+      ) : null}
+      <G transform={`rotate(${rotate})`}>{children}</G>
+    </G>
+  );
+}
+
+export function Cup(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={56} fill={c.shadow} />}>
+      <Circle r={56} fill={c.lavender} />
+      <Circle r={48} fill="none" stroke={c.lilac} strokeWidth={3} />
+      <Rect x={30} y={-9} width={34} height={18} rx={9} fill={c.white} />
+      <Circle r={38} fill={c.white} />
+      <Circle r={31} fill={c.tea} />
+      <Path
+        d="M-20 -12A24 24 0 0 1 -4 -23"
+        fill="none"
+        stroke={c.teaLight}
+        strokeWidth={4}
+        strokeLinecap="round"
+      />
+      <G transform="rotate(62)">
+        <Rect x={-4} y={43} width={7} height={36} rx={3.5} fill={c.mango} />
+      </G>
+    </Placed>
+  );
+}
+
+const GLASSES_ARMS = 'M-50 -14C-40 -46 -30 -52 -8 -52M50 -14C40 -50 22 -58 4 -58';
+const GLASSES_BRIDGE = 'M-9 -4Q0 -12 9 -4';
+
+export function Glasses(props: DeskObjectProps) {
+  const frame = (color: string) => (
+    <G fill="none">
+      <Path d={GLASSES_ARMS} stroke={color} strokeWidth={6} strokeLinecap="round" />
+      <Rect x={-56} y={-20} width={48} height={42} rx={19} stroke={color} strokeWidth={7} />
+      <Rect x={8} y={-20} width={48} height={42} rx={19} stroke={color} strokeWidth={7} />
+      <Path d={GLASSES_BRIDGE} stroke={color} strokeWidth={7} />
+    </G>
+  );
+  return (
+    <Placed {...props} shadow={frame(c.shadow)}>
+      <G fill={c.white} opacity={0.28}>
+        <Rect x={-56} y={-20} width={48} height={42} rx={19} fill={c.white} />
+        <Rect x={8} y={-20} width={48} height={42} rx={19} fill={c.white} />
+      </G>
+      {frame(c.mango)}
+      <Path
+        d="M-44 4L-32 -9M20 4L32 -9"
+        stroke={c.white}
+        strokeWidth={4}
+        strokeLinecap="round"
+        opacity={0.7}
+      />
+    </Placed>
+  );
+}
+
+export function Pen(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-7} y={-64} width={14} height={120} rx={7} fill={c.shadow} />}
+    >
+      <Rect x={-7} y={-64} width={14} height={104} rx={7} fill={c.violet} />
+      <Rect x={-7} y={-20} width={14} height={7} fill={c.mango} />
+      <Path d="M-7 36H7L2 58H-2Z" fill={c.lavender} />
+      <Path d="M-2 57H2L0 66Z" fill={c.ink} />
+      <Rect x={3} y={-58} width={5} height={34} rx={2.5} fill={c.lilac} />
+    </Placed>
+  );
+}
+
+const LEAVES = [0, 1, 2, 3].map((index) => {
+  const up = index * 24;
+  const reach = 40 - index * 5;
+  return {
+    left: `M0 ${40 - up}C-12 ${34 - up} -34 ${30 - up} -${reach} ${10 - up}C-20 ${6 - up} -4 ${18 - up} 0 ${40 - up}Z`,
+    right: `M0 ${34 - up}C12 ${28 - up} 34 ${24 - up} ${reach} ${4 - up}C20 ${-up} 4 ${12 - up} 0 ${34 - up}Z`,
+  };
+});
+
+export function Sprig(props: DeskObjectProps) {
+  return (
+    <Placed {...props}>
+      {LEAVES.map(({ left, right }) => (
+        <G key={left}>
+          <Path d={left} fill={c.violet} />
+          <Path d={right} fill={c.lilac} />
+        </G>
+      ))}
+      <Path d="M0 -36C-12 -50 -8 -66 0 -76C8 -66 12 -50 0 -36Z" fill={c.lilac} />
+      <Path d="M0 72V-50" stroke={c.lavender} strokeWidth={3.5} strokeLinecap="round" />
+    </Placed>
+  );
+}
+
+/** Carnet ouvert : des notes à gauche, l'onde à droite. */
+export function Notebook(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-126} y={-86} width={252} height={172} rx={12} fill={c.shadow} />}
+    >
+      <Rect x={-126} y={-86} width={252} height={172} rx={12} fill={c.violetDeep} />
+      <Path d="M-118 -80H-8Q0 -80 0 -72V80H-112Q-118 80 -118 74Z" fill={c.sheet} />
+      <Path d="M118 -80H8Q0 -80 0 -72V80H112Q118 80 118 74Z" fill={c.white} />
+      <Path d="M-16 -80H-8Q0 -80 0 -72V80H-16Z" fill={c.lavender} opacity={0.7} />
+      <Path
+        d="M-104 -48H-34M-104 -22H-52M-104 4H-28M-104 30H-60M-104 56H-44"
+        stroke={c.lilac}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <G transform="translate(6 -34) scale(0.86)">
+        <Path d={WAVE} fill="none" stroke={c.violet} strokeWidth={8} strokeLinecap="round" />
+      </G>
+      <Path
+        d="M18 10H98M18 32H78M18 54H90"
+        stroke={c.lavender}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M0 -60V-48M0 -30V-18M0 0V12M0 30V42M0 58V68"
+        stroke={c.mango}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+      />
+      <Path d="M60 80V104L67 97L74 104V80Z" fill={c.mango} />
+    </Placed>
+  );
+}
+
+/** Carnet fermé par son élastique : l'espace est verrouillé. */
+export function ClosedNotebook(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-70} y={-94} width={140} height={188} rx={14} fill={c.shadow} />}
+    >
+      <Path d="M18 88V116L26 108L34 116V88Z" fill={c.mango} />
+      <Rect x={-64} y={-88} width={134} height={182} rx={12} fill={c.sheet} />
+      <Rect x={-70} y={-94} width={134} height={182} rx={14} fill={c.violet} />
+      <Path d="M-70 -80Q-70 -94 -56 -94H-46V88H-56Q-70 88 -70 74Z" fill={c.violetDeep} />
+      <Rect x={-30} y={-52} width={66} height={56} rx={8} fill={c.white} />
+      <G transform="translate(-22 -24) scale(0.43)">
+        <Path d={WAVE} fill="none" stroke={c.violet} strokeWidth={12} strokeLinecap="round" />
+      </G>
+      <Path d="M48 -94V88" stroke={c.mango} strokeWidth={8} />
+    </Placed>
+  );
+}
+
+export function Phone(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-44} y={-84} width={88} height={168} rx={17} fill={c.shadow} />}
+    >
+      <Rect x={-44} y={-84} width={88} height={168} rx={17} fill={c.ink} />
+      <Rect x={-37} y={-76} width={74} height={152} rx={11} fill={c.violet} />
+      <Rect x={-28} y={-50} width={56} height={40} rx={6} fill={c.white} />
+      <Path
+        d="M-26 -47L0 -27L26 -47"
+        fill="none"
+        stroke={c.lilac}
+        strokeWidth={5}
+        strokeLinejoin="round"
+      />
+      <G fill={c.lavender}>
+        {[-25, -15, -5, 5, 15, 25].map((x) => (
+          <Circle key={x} cx={x} cy={18} r={3.6} fill={x < 5 ? c.mango : c.lavender} />
+        ))}
+      </G>
+      <Rect x={-22} y={40} width={44} height={16} rx={8} fill={c.lavender} />
+    </Placed>
+  );
+}
+
+const KEY = 'M-8 0H56M34 0V18M52 0V22';
+
+export function Key(props: DeskObjectProps) {
+  const shape = (color: string) => (
+    <G fill="none">
+      <Circle cx={-30} r={22} stroke={color} strokeWidth={12} />
+      <Path d={KEY} stroke={color} strokeWidth={12} strokeLinecap="round" strokeLinejoin="round" />
+    </G>
+  );
+  return (
+    <Placed {...props} shadow={shape(c.shadow)}>
+      {shape(c.mango)}
+    </Placed>
+  );
+}
