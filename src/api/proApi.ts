@@ -98,7 +98,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -206,6 +206,33 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       if(reply.status!==200||status!=='ACKNOWLEDGED'||typeof already_acknowledged!=='boolean')return 'unknown';
       if(by_me===true)return 'mine';
       return by_me===false&&already_acknowledged?'other':'unknown';
+    },
+    async appointment(access:string,owner:number,user:number,id:number,s:AbortSignal){
+      if(!Number.isSafeInteger(id)||id<=0)throw Error('denied');
+      const {status,data}=await request('/api/consultations/'+id+'/',s,undefined,access);
+      const link=data.connection_detail as Payload|undefined;
+      const peer=link?.patient_user_id;
+      if(status!==200||data.id!==id||data.status!=='IN_PROGRESS'||data.payment_required!==false||
+        link?.professional_id!==owner||link.is_active!==true||!['ACCEPTED','EMERGENCY','SYSTEM_LINKED'].includes(String(link.status))||
+        typeof peer!=='number'||!Number.isSafeInteger(peer)||peer<=0||peer===user||
+        (data.mode!=='AUDIO'&&data.mode!=='VIDEO'))throw Error('room-denied');
+      const media:'audio'|'video'=data.mode==='VIDEO'?'video':'audio';
+      return {id,peer,user,media};
+    },
+    callTransport(access:string,active:()=>boolean){
+      function check(path:string){
+        if(!active()||!path.startsWith('/api/calls/')||path.includes('..'))throw Error('denied');
+      }
+      return {
+        get:(path:string,s?:AbortSignal)=>{
+          check(path);
+          return request(path,s??new AbortController().signal,undefined,access);
+        },
+        post:(path:string,body:unknown)=>{
+          check(path);
+          return request(path,new AbortController().signal,body as Payload,access);
+        }
+      };
     },
     async links(access:string,owner:number,page:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');

@@ -9,6 +9,8 @@ import {LinksPanel} from './src/navigation/LinksPanel';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
 import {AlertDeskPanel,alertsEnabled} from './src/navigation/AlertDeskPanel';
 import {DayPanel} from './src/navigation/DayPanel';
+import {createCalls} from './src/services/calls';
+import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
@@ -30,6 +32,7 @@ const errors:Record<string,string>={
   'chat-empty':'Écrivez un message.',
   'chat-check':'Envoi à vérifier. Consultez la conversation avant de réécrire ce message.',
   'alert-refresh':'Alerte indisponible. Actualisez les demandes de prise en charge.',
+  'room-denied':'Vérifiez le statut, le mode et le paiement de la séance avant de rejoindre la salle.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -84,6 +87,7 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
+  const [room,setRoom]=useState<Room>();
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
   const [sending,setSending]=useState(false);
@@ -162,6 +166,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
+        setRoom(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -255,7 +260,11 @@ export default function App(){
     )}
     {workspace&&<SafeAreaView style={styles.page}>
     <StatusBar barStyle="dark-content"/>
-    {visible&&state.step==='verified'&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    {visible&&state.step==='verified'&&room&&<AppointmentRoom room={room} leave={()=>{
+      setRoom(undefined);
+      void perform(()=>session.openAgenda('consultations'));
+    }}/>}
+    {visible&&state.step==='verified'&&!room&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
       <View style={styles.section}>
@@ -285,7 +294,9 @@ export default function App(){
         {state.approved&&<LinksPanel links={state.links} busy={busy}
           open={page=>void perform(()=>session.openLinks(page))}
           decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
-        {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
+        {state.approved&&<AgendaPanel join={id=>void perform(()=>session.prepareRoom(id,(visit,transport)=>{
+          setRoom({...visit,api:createCalls(transport.get,transport.post)});
+        }))} agenda={state.agenda} busy={busy}
           choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
           act={change=>{if(session.snapshot()===state)void perform(()=>session.changeMeeting(change),'Rendez-vous mis à jour.');}}
           save={change=>{if(session.snapshot()===state)void perform(()=>session.changeSlot(change),'Créneau mis à jour.');}}
