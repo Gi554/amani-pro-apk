@@ -1,9 +1,11 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Alert,Button,Text,TextInput,View} from 'react-native';
 import type {Groups,GroupChange} from '../api/proApi';
-type Props={read:(id:number,text?:string)=>Promise<boolean>;data?:Groups;busy:boolean;open:()=>void;save:(input:GroupChange)=>void};
+type Props={live:boolean;watch:(id:number)=>()=>void;read:(id:number,text?:string)=>Promise<boolean>;data?:Groups;busy:boolean;open:()=>void;save:(input:GroupChange)=>void};
 
-export function GroupsPanel({data,busy,open,save,read}:Props){
+export function GroupsPanel({data,busy,open,save,read,watch,live}:Props){
+  const selected=busy?undefined:data?.thread?.id;
+  useEffect(()=>{if(selected!==undefined)return watch(selected);},[watch,selected]);
   const [drafts,change]=useState<Record<string,string>>({});
   const [title,name]=useState('');
   const [schedule,plan]=useState('');
@@ -22,6 +24,7 @@ export function GroupsPanel({data,busy,open,save,read}:Props){
         {!row.archived&&<>
           {row.channel&&button(data.thread?.id===row.id?'Actualiser la discussion':'Lire la discussion',()=>void read(row.id))}
           {data.thread?.id===row.id&&row.channel&&<View style={{gap:8}}>
+            <Text accessibilityLiveRegion="polite">{live?'En direct':'Connexion en cours · actualisation manuelle disponible'}</Text>
             {!data.thread.messages.length&&<Text>Aucun message à afficher.</Text>}
             {data.thread.messages.map(message=><View key={message.id}>
               <Text>{message.author} · {new Date(message.time).toLocaleString('fr-FR')}</Text>

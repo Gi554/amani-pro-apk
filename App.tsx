@@ -576,7 +576,7 @@ export default function App(){
         {(section==='profile'||tab==='space')&&button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
         {section==='home'&&<>
         {alertsEnabled&&tab==='space'&&state.approved&&button('Alertes attribuées',showAlerts)}
-        {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
+        {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy} live={!!state.live} watch={session.watchGroup}
           read={async(id,text)=>{
             if(busy||session.snapshot()!==state)return false;
             let sent=false;
