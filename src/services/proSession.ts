@@ -143,7 +143,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   const listeners=new Set<()=>void>();
   let stopChat:(()=>void)|undefined;
   function update(next:State){
-    if(next.step!=='verified'||!next.chat)stopChat?.();
+    if(next.step!=='verified'||!next.approved||(!next.chat&&!next.groups?.thread))stopChat?.();
     state=next;
     for(const notify of listeners)notify();
   }
@@ -506,9 +506,32 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
+  function watchGroup(groupId:number){
+    if(state.step!=='verified'||!state.approved||state.identity.role!=='PROFESSIONAL'||
+      state.groups?.thread?.id!==groupId)return ()=>{};
+    const {identity,groups}=state;
+    const channel=groups.rows.find(row=>row.id===groupId)?.channel;
+    if(!channel)return ()=>{};
+    return watchChannel(channel,()=>state.step==='verified'&&state.groups?.thread?.id===groupId,
+      async(access,s)=>({groups:await api.groupThread(access,identity.userId,identity.profileId,groups,groupId,s)}));
+  }
   function watchChat(id:string){
     if(state.step!=='verified'||!state.approved||state.chat?.thread.id!==id)return ()=>{};
     const {identity,chat}=state;
+    return watchChannel(id,()=>state.step==='verified'&&state.chat?.thread.id===id,async(access,s)=>{
+      for(let page=1;page<=100;page++){
+        const links=await api.links(access,identity.profileId,page,s);
+        current(s);
+        const link=links.rows.find(item=>item.user===chat.thread.peer&&!item.pending);
+        if(link)return {chat:await api.chat(access,identity.userId,chat.thread,link.label,s)};
+        if(!links.more)break;
+      }
+      throw Error('chat-access');
+    });
+  }
+  function watchChannel(id:string,selected:()=>boolean,read:(access:string,s:AbortSignal)=>Promise<{chat:Chat}|{groups:Groups}>){
+    if(state.step!=='verified')return ()=>{};
+    const {identity}=state;
     const ctrl=new AbortController();
     const s=ctrl.signal;
     let connection:ReturnType<typeof api.listen>|undefined;
@@ -525,7 +548,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     stopChat?.();
     stopChat=stop;
     function active(){
-      return !s.aborted&&foreground()&&state.step==='verified'&&state.approved&&state.chat?.thread.id===id;
+      return !s.aborted&&foreground()&&state.step==='verified'&&state.approved&&state.identity.userId===identity.userId&&state.identity.profileId===identity.profileId&&selected();
     }
     function offline(){
       if(!active()||retry)return;
@@ -539,23 +562,14 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       if(reading){queued=true;return;}
       reading=true;
       try{
-        let label='';
-        for(let page=1;page<=100;page++){
-          const links=await api.links(access,identity.profileId,page,s);
-          if(!active())return;
-          const link=links.rows.find(item=>item.user===chat.thread.peer&&!item.pending);
-          if(link){label=link.label;break;}
-          if(!links.more)break;
-        }
-        if(!label)throw Error('chat-access');
-        const next=await api.chat(access,identity.userId,chat.thread,label,s);
+        const next=await read(access,s);
         if(active()&&state.step==='verified'&&!retry){
           delay=1500;
-          update({...state,chat:next,live:true});
+          update({...state,...next,live:true});
         }
       }catch(error){
         if(!active())return;
-        if(error instanceof Error&&['denied','chat-access'].includes(error.message))lock();
+        if(error instanceof Error&&['denied','chat-access','group-check'].includes(error.message))lock();
         else offline();
       }finally{
         reading=false;
@@ -930,6 +944,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

@@ -63,8 +63,10 @@ const live={...joined,is_live:true,conversation:{...joined.conversation,id:chann
 const message={id:'00000000-0000-4000-8000-000000000004',conversation:channelId,sender_id:4,type:'TEXT',
   created_at:'2026-12-16T09:00:00Z',content:'Bonjour',sender_name:'private'};
 async function discussion(...steps){
+  const socket=steps[0]==='socket';
+  if(socket)steps.shift();
   const ctx=await setup(profile,[200,profile],[200,[live]],[200,[link]],[200,profile],[200,[live]],[200,[link]],
-    [200,[message,{...message,id:channelId,sender_id:10,content:'private'}]],[200,profile],...steps);
+    [200,[message,{...message,id:channelId,sender_id:10,content:'private'}]],...(socket?[]:[[200,profile]]),...steps);
   await ctx.session.openGroups();
   await ctx.session.openGroupThread(3);
   return ctx;
@@ -95,4 +97,30 @@ test('an ambiguous group send clears history and never retries',async()=>{
   await assert.rejects(session.openGroupThread(3,'Test'),/group-message-check/);
   assert.equal(calls.filter(c=>c.method==='POST').length,1);
   assert.equal(session.snapshot().groups,undefined);
+});
+
+test('live group frames trigger scoped reads, never direct rendering or replays',async t=>{
+  let socket;
+  const original=globalThis.WebSocket;
+  globalThis.WebSocket=class{
+    constructor(url,protocols,options){socket=this;this.url=url;this.options=options;}
+    close(){this.closed=true;}
+  };
+  t.after(()=>{globalThis.WebSocket=original;});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const {session,calls}=await discussion('socket',[200,[live]],[200,[link]],[200,[{...message,content:'Relu'}]],
+    [200,[{...live,is_archived:true}]],[200,[link]]);
+  const stop=session.watchGroup(3);
+  t.after(stop);
+  await tick();
+  assert.ok(socket.url.endsWith('/ws/chat/'+channelId+'/'));
+  assert.equal(socket.options.headers.Authorization,'Bearer test');
+  socket.onopen();await tick();
+  assert.equal(session.snapshot().live,true);
+  assert.equal(session.snapshot().groups.thread.messages[0].text,'Relu');
+  socket.onmessage({data:JSON.stringify({type:'message.created',content:'private'})});
+  await tick();
+  assert.equal(session.snapshot().step,'locked');
+  assert.ok(socket.closed);
+  assert.ok(calls.every(call=>call.method==='GET'));
 });

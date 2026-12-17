@@ -607,6 +607,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     },
     async groups(access:string,owner:number,profile:number,s:AbortSignal):Promise<Groups>{
       const reply=await request('/api/support-groups/',s,undefined,access);
+      if(reply.status===429||reply.status>=500)throw Error('unavailable');
       if(reply.status===401||reply.status===403)throw Error('denied');
       if(reply.status!==200||!Array.isArray(reply.data.results))throw Error('group-check');
       const rows=reply.data.results.map(row=>groupRow(row,owner));
