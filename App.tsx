@@ -18,6 +18,7 @@ import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type AgendaDone,type AgendaEntry} from './src/screens/agenda';
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
+import {NoticeSettings} from './src/navigation/NoticeSettings';
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {SpaceScreen,type SpacePage} from './src/screens/space';
 import {ResourcePanel,type ResourceForm} from './src/navigation/ResourcePanel';
@@ -57,6 +58,7 @@ const errors:Record<string,string>={
   'room-denied':'Vérifiez le statut, le mode et le paiement de la séance avant de rejoindre la salle.',
   price:'Vérifiez les prix et leur devise. Deux décimales maximum.',
   promotion:'Le prix réduit doit être inférieur au tarif normal et la fin doit être à venir.',
+  'notice-settings':'Réglages non confirmés. Actualisez avant de réessayer.',
   'notice-check':'Lecture non confirmée. Actualisez les notifications.',
   'draft-invalid':'Vérifiez le titre, le fichier ou le lien vidéo HTTPS.',
   'resource-check':'Modification non confirmée. Rechargez Mes ressources avant de réessayer.',
@@ -119,7 +121,7 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
-  const [panel,setPanel]=useState<'profile'|'pricing'|'resources'|'notices'>();
+  const [panel,setPanel]=useState<'profile'|'pricing'|'resources'|'notices'|'preferences'>();
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
@@ -156,7 +158,7 @@ export default function App(){
     (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -356,6 +358,11 @@ export default function App(){
       <SpaceScreen role={state.identity.role} pages={pages} newNotice={newNotice}
         testOnly busy={busy} onOpen={open} onSignOut={logout}/>
     </>;
+  }
+  function settings(key?:import('./src/api/proApi').NoticeChoice){
+    if(busy||room||session.snapshot()!==state||state.step!=='verified'||!state.approved)return;
+    setPanel('preferences');
+    void perform(()=>session.noticePreferences(key),key?'Réglage enregistré.':'');
   }
   function notifications(page=1,read?:number){
     if(busy||room)return;
@@ -719,7 +726,9 @@ export default function App(){
           holdPrice({owner,pricing:state.pricing});
           void perform(()=>session.savePrice(base,change)).finally(()=>holdPrice(undefined));
         }}/>}
-    {workspace&&visible&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {workspace&&visible&&panel==='preferences'&&state.step==='verified'&&state.approved&&!room&&
+      <NoticeSettings data={state.preferences} busy={busy} message={notice} onBack={()=>notifications()} open={settings}/>}
+    {workspace&&visible&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -751,7 +760,7 @@ export default function App(){
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {section==='profile'?button('Retour au dossier',()=>navigate('application')):button('Retour à mon espace',()=>select('space'))}
-        {panel==='notices'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
+        {panel==='notices'&&section==='home'&&state.approved&&<><NoticesPanel data={state.notices} busy={busy} open={notifications}/>{button('Réglages des notifications',()=>settings())}</>}
         {panel==='resources'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
           archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
           unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
