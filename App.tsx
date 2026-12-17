@@ -158,7 +158,7 @@ export default function App(){
     (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -304,11 +304,12 @@ export default function App(){
       void perform(session.openDay);
     }
   },[state,busy,visible,section,tab]);
+  const noticeVersion=useRef(0);
   const [newNotice,signal]=useState(false);
   const watchOwner=visible&&state.step==='verified'&&state.approved?owner:'';
   useEffect(()=>{
     if(!watchOwner){signal(false);return;}
-    return session.watchNotices(()=>signal(true));
+    return session.watchNotices(()=>{noticeVersion.current++;signal(true);});
   },[watchOwner]);
   const listening=watchOwner&&!room&&!busy&&!answering;
   useEffect(()=>{
@@ -366,8 +367,20 @@ export default function App(){
   }
   function notifications(page=1,read?:number){
     if(busy||room)return;
+    if(state.step!=='verified'||!state.approved||session.snapshot()!==state)return;
+    const version=noticeVersion.current;
     setPanel('notices');setTab('space');
-    void perform(async()=>{await session.openNotices(page,read);signal(false);});
+    void perform(async()=>{
+      await session.openNotices(page,read);
+      if(page===1&&version===noticeVersion.current)signal(false);
+    });
+  }
+  function visitNotice(id:number){
+    if(state.step!=='verified'||!state.approved||session.snapshot()!==state||busy||room)return;
+    const target=state.notices?.items.find(row=>row.id===id)?.target;
+    if(target==='groups'&&state.identity.role==='PROFESSIONAL'){
+      setPanel(undefined);listGroups();
+    }else if(target==='agenda'||target==='messages')select(target);
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
@@ -728,7 +741,10 @@ export default function App(){
         }}/>}
     {workspace&&visible&&panel==='preferences'&&state.step==='verified'&&state.approved&&!room&&
       <NoticeSettings data={state.preferences} busy={busy} message={notice} onBack={()=>notifications()} open={settings}/>}
-    {workspace&&visible&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {workspace&&visible&&panel==='notices'&&state.step==='verified'&&state.approved&&!room&&
+      <NoticesPanel data={state.notices} busy={busy} open={notifications} message={notice} waiting={newNotice}
+        back={()=>select('space')} groups={state.identity.role==='PROFESSIONAL'} settings={()=>settings()} visit={visitNotice}/>}
+    {workspace&&visible&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -760,7 +776,7 @@ export default function App(){
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {section==='profile'?button('Retour au dossier',()=>navigate('application')):button('Retour à mon espace',()=>select('space'))}
-        {panel==='notices'&&section==='home'&&state.approved&&<><NoticesPanel data={state.notices} busy={busy} open={notifications}/>{button('Réglages des notifications',()=>settings())}</>}
+
         {panel==='resources'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
           archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
           unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}

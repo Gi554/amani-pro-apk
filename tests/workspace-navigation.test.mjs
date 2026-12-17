@@ -245,9 +245,31 @@ test('notification settings open explicitly and return to a fresh inbox',async()
   const screen=app({openNotices:async()=>{calls.push('inbox')},noticePreferences:async key=>{calls.push(key)}});
   screen('Workspace').onSelect('space');
   screen('SpaceScreen').onOpen('notices');await tick();
-  screen('Réglages des notifications').onPress();await tick();
+  screen('NoticesPanel').settings();await tick();
   screen('NoticeSettings').open('messages');await tick();
   screen('NoticeSettings').onBack();await tick();
   assert.ok(screen('NoticesPanel'));
   assert.deepEqual(calls,['inbox',undefined,'messages','inbox']);
+});
+test('a live arrival during refresh survives and an old center cannot navigate after account replacement',async()=>{
+  const life={role:'VOLUNTEER'};
+  let arrive,finish;
+  const calls=[];
+  const screen=app({watchNotices:fn=>{arrive=fn},openNotices:()=>new Promise(resolve=>finish=resolve),
+    openInbox:async()=>calls.push('messages'),openGroups:async()=>calls.push('groups')},false,false,life);
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('notices');
+  arrive();finish();await tick();
+  life.state.notices={items:[{id:1,target:'groups'},{id:2,target:'messages'}]};
+  const center=screen('NoticesPanel');
+  assert.equal(center.waiting,true);
+  center.visit(1);
+  center.visit(8);
+  assert.deepEqual(calls,[]);
+  center.visit(2);await tick();
+  assert.deepEqual(calls,['messages']);
+  life.state.step='locked';
+  center.visit(2);await tick();
+  assert.deepEqual(calls,['messages']);
 });

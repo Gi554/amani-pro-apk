@@ -763,7 +763,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   }
   function openNotices(page=1,read?:number){
     return work(async(access,previous,s)=>{
-      if(read!==undefined&&!previous.notices?.items.some(item=>item.id===read&&!item.read))throw Error('notice-check');
+      if(read!==undefined&&(previous.notices?.page!==page||!previous.notices.items.some(item=>item.id===read&&!item.read)))throw Error('notice-check');
       return {notices:await api.notices(access,previous.identity.userId,page,s,read)};
     });
   }

@@ -93,3 +93,14 @@ test('an uncertain write is never replayed and a stale response is not shown as 
     assert.equal(session.snapshot().preferences,undefined);
   }
 });
+test('destinations are allowlisted and never retain payloads or duplicate ids',async()=>{
+  const rows=['MESSAGE','APPOINTMENT_CONFIRMED','SUPPORT_GROUP_SESSION_STARTED','APPOINTMENT_BAD','MODERATION_WARNING']
+    .map((notification_type,id)=>({...notice,id:id+1,notification_type,data:{url:'https://private.invalid'},actor_email:'private'}));
+  const {session,calls}=await setup(profile,[200,profile],[200,[...rows,rows[0]]],[200,profile]);
+  await session.openNotices();
+  const {items}=session.snapshot().notices;
+  assert.deepEqual(items.map(item=>item.target),['messages','agenda','groups',undefined,undefined]);
+  assert.doesNotMatch(JSON.stringify(items),/private/);
+  await assert.rejects(session.openNotices(2,1),/notice-check/);
+  assert.ok(calls.every(c=>c.method==='GET'));
+});
