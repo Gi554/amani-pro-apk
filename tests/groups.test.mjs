@@ -57,3 +57,42 @@ test('volunteer cannot create a professional group',async()=>{
   await assert.rejects(session.openGroups(),/group-check/);
   assert.equal(calls.length,2);
 });
+
+const channelId='00000000-0000-4000-8000-000000000003';
+const live={...joined,is_live:true,conversation:{...joined.conversation,id:channelId}};
+const message={id:'00000000-0000-4000-8000-000000000004',conversation:channelId,sender_id:4,type:'TEXT',
+  created_at:'2026-12-16T09:00:00Z',content:'Bonjour',sender_name:'private'};
+async function discussion(...steps){
+  const ctx=await setup(profile,[200,profile],[200,[live]],[200,[link]],[200,profile],[200,[live]],[200,[link]],
+    [200,[message,{...message,id:channelId,sender_id:10,content:'private'}]],[200,profile],...steps);
+  await ctx.session.openGroups();
+  await ctx.session.openGroupThread(3);
+  return ctx;
+}
+test('group messages use only the verified channel and pseudonyms',async()=>{
+  const sent={...message,sender_id:2,content:'Test'};
+  const {session,calls}=await discussion([200,[live]],[200,[link]],[201,sent],[200,[sent]]);
+  const thread=session.snapshot().groups.thread;
+  assert.equal(thread.messages.length,1);
+  assert.equal(thread.messages[0].author,'Contact 8');
+  assert.doesNotMatch(JSON.stringify(thread),/private/);
+  await session.openGroupThread(3,' Test ');
+  assert.deepEqual(JSON.parse(calls.at(-2).body),{type:'TEXT',content:'Test',conversation:channelId});
+  assert.equal(session.snapshot().groups.thread.messages[0].author,'Vous');
+  session.lock();
+  assert.equal(session.snapshot().groups,undefined);
+});
+test('membership and session changes block group sends',async()=>{
+  for(const row of [{...live,is_live:false},{...live,is_archived:true},
+    {...live,conversation:{...live.conversation,participants:[{id:2},{id:7}]}}]){
+    const {session,calls}=await discussion([200,[row]],[200,[link]]);
+    await assert.rejects(session.openGroupThread(3,'Test'),/group-check/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+test('an ambiguous group send clears history and never retries',async()=>{
+  const {session,calls}=await discussion([200,[live]],[200,[link]],[502,{}]);
+  await assert.rejects(session.openGroupThread(3,'Test'),/group-message-check/);
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
+  assert.equal(session.snapshot().groups,undefined);
+});

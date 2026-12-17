@@ -69,8 +69,9 @@ function resource(data:Payload,user:number):Resource|null{
     typeof published!=='boolean'||typeof active!=='boolean'||typeof stamp!=='string'||instant(stamp)===null)return null;
   return {id,title,description,kind,published,active,stamp};
 }
-type Group={id:number;title:string;schedule:string;languages:string;capacity:number;live:boolean;archived:boolean;members:number[];stamp:string};
-export type Groups={rows:Group[];contacts:{user:number;patient:number;label:string}[]};
+type Group={channel?:string;id:number;title:string;schedule:string;languages:string;capacity:number;live:boolean;archived:boolean;members:number[];stamp:string};
+export type GroupThread={id:number;messages:{id:string;time:number;author:string;text:string}[]};
+export type Groups={thread?:GroupThread;rows:Group[];contacts:{user:number;patient:number;label:string}[]};
 export type GroupChange={action:'create';title:string;schedule:string;languages:string;capacity:number}|
   {action:'start'|'end';id:number}|{action:'add'|'remove';id:number;user:number};
 function groupRow(data:Payload,owner:number):Group{
@@ -82,7 +83,8 @@ function groupRow(data:Payload,owner:number):Group{
     channel?.type!=='GROUP'||channel.created_by!==owner||!Array.isArray(channel.participants))throw Error('group-check');
   const members=channel.participants.map(item=>item?.id).filter(id=>id!==owner);
   if(members.some(id=>!Number.isSafeInteger(id)||id<1))throw Error('group-check');
-  return {id,title,schedule,languages,capacity,live,archived,members,stamp};
+  const conversation=uuid(channel.id)&&channel.participants.some(item=>item.id===owner)?channel.id:undefined;
+  return {id,title,schedule,languages,capacity,live,archived,members,stamp,channel:conversation};
 }
 export type SharedData={
   entries:{id:number;date:string;mood:number;energy:number;anxiety:number;sleep:number;emotions:string[];context:string[]}[]|null;
@@ -567,6 +569,41 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       if(reply.status!==(base?200:201)||!saved||saved.published||saved.title!==title||saved.kind!==kind||
         (base&&base.id!==saved.id))throw Error('draft-check');
       return saved;
+    },
+    async groupThread(access:string,user:number,profile:number,base:Groups,id:number,s:AbortSignal,text?:string):Promise<Groups>{
+      const selected=base.rows.find(row=>row.id===id);
+      if(!selected?.channel||selected.archived)throw Error('group-check');
+      if(text!==undefined&&(base.thread?.id!==id||!text.trim()))throw Error('group-check');
+      const groups=await this.groups(access,user,profile,s);
+      const row=groups.rows.find(item=>item.id===id);
+      if(!row||row.archived||row.channel!==selected.channel||row.title!==selected.title)throw Error('group-check');
+      const members=new Set(row.members);
+      const url='/api/messaging/conversations/'+row.channel+'/messages/';
+      if(text!==undefined){
+        if(!row.live||!selected.live||!members.size||members.size!==selected.members.length||
+          selected.members.some(member=>!members.has(member)))throw Error('group-check');
+        const sent=await request('/api/messaging/messages/',s,{conversation:row.channel,type:'TEXT',content:text.trim()},access)
+          .catch(()=>{throw Error('group-message-check');});
+        if(sent.status===401||sent.status===403)checkChat(sent.status);
+        const result=sent.data;
+        if(sent.status!==201||!uuid(result.id)||result.conversation!==row.channel||result.sender_id!==user||
+          result.type!=='TEXT'||result.content!==text.trim())throw Error('group-message-check');
+      }
+      const reply=await request(url,s,undefined,access).catch(()=>{throw Error(text===undefined?'offline':'group-message-check');});
+      if(reply.status===401||reply.status===403)checkChat(reply.status);
+      if(reply.status!==200||!Array.isArray(reply.data.results))throw Error(text===undefined?'unavailable':'group-message-check');
+      const messages:GroupThread['messages']=[];
+      const seen=new Set<string>();
+      for(const message of reply.data.results){
+        const time=instant(message?.created_at);
+        if(!uuid(message?.id)||seen.has(message.id)||time===null||message.conversation!==row.channel||
+          (message.sender_id!==user&&!members.has(message.sender_id)))continue;
+        seen.add(message.id);
+        const author=message.sender_id===user?'Vous':groups.contacts.find(c=>c.user===message.sender_id)?.label??'Participant';
+        messages.push({id:message.id,time,author,text:message.type==='TEXT'&&typeof message.content==='string'?
+          message.content:'Contenu multimédia'});
+      }
+      return {...groups,thread:{id,messages:messages.sort((a,b)=>a.time-b.time)}};
     },
     async groups(access:string,owner:number,profile:number,s:AbortSignal):Promise<Groups>{
       const reply=await request('/api/support-groups/',s,undefined,access);
