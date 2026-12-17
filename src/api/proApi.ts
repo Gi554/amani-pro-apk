@@ -2,6 +2,8 @@ const origin = 'https://api-test.amanibj.com';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
+export type Link={id:number;user:number;pending:boolean;label:string};
+export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
 export type SlotChange={action:'create';start:number;end:number}|
   {action:'edit';id:number;start:number;end:number}|{action:'remove';id:number};
@@ -86,6 +88,38 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    async links(access:string,owner:number,page:number,s:AbortSignal){
+      if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
+      const reply=await request('/api/connections/?is_active=true&page='+page,s,undefined,access);
+      validateWrite(reply.status,200);
+      if(!Array.isArray(reply.data.results))throw Error('unavailable');
+      const rows:Link[]=[];
+      const seen=new Set<number>();
+      for(const row of reply.data.results){
+        if(row?.professional_id!==owner||row.is_active!==true||!Number.isSafeInteger(row.id)||row.id<1||
+          !Number.isSafeInteger(row.patient_user_id)||row.patient_user_id<1||seen.has(row.id)||
+          !['PENDING','ACCEPTED','SYSTEM_LINKED','EMERGENCY'].includes(row.status))continue;
+        seen.add(row.id);
+        const patient=row.patient_detail;
+        const alias=patient?.use_pseudonym===true&&typeof patient.pseudonym==='string'?patient.pseudonym.trim():'';
+        rows.push({id:row.id,user:row.patient_user_id,pending:row.status==='PENDING',
+          label:/^[\p{L}\p{M}\p{N}_ -]{1,48}$/u.test(alias)?alias:'Contact '+row.id});
+      }
+      return {rows,page,more:typeof reply.data.next==='string'&&!!reply.data.next};
+    },
+    async decide(access:string,owner:number,link:Link,decision:'accept'|'reject',s:AbortSignal){
+      if(!link.pending||!['accept','reject'].includes(decision))throw Error('link-changed');
+      const url='/api/connections/'+link.id+'/';
+      const {data,status}=await request(url,s,undefined,access);
+      if(status===401||status===403)throw Error('denied');
+      const matches=(value:Payload)=>value.id===link.id&&value.professional_id===owner&&value.patient_user_id===link.user;
+      if(status!==200||!matches(data)||data.status!=='PENDING'||data.is_active!==true)throw Error('link-changed');
+      const result=await request(url+decision+'/',s,{},access).catch(()=>{throw Error('link-check');});
+      if(result.status===401||result.status===403)throw Error('denied');
+      const accepted=decision==='accept';
+      if(result.status!==200||!matches(result.data)||result.data.is_active!==accepted||
+        result.data.status!==(accepted?'ACCEPTED':'REJECTED'))throw Error('link-check');
+    },
     async day(access:string,owner:number,s:AbortSignal){
       const start=new Date();
       start.setHours(0,0,0,0);
