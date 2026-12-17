@@ -524,6 +524,7 @@ export default function App(){
           },'Présentation enregistrée.')}/>}
         {tab==='space'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
         {tab==='space'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
+          archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
           unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
           file={resourceFile?.owner===owner?resourceFile.file:undefined}
           load={()=>void perform(session.openLibrary)} pick={()=>void pickResource()} remove={()=>chooseResource(undefined)}

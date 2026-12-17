@@ -771,6 +771,15 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   function openLibrary(){
     return work(async(access,previous,s)=>({library:await api.library(access,previous.identity.userId,s)}));
   }
+  function archiveResource(id:number){
+    return work(async(access,previous,s)=>{
+      const list=previous.library;
+      const base=list?.rows.find(row=>row.id===id);
+      if(!list||!base)throw Error('draft-conflict');
+      const saved=await api.archiveResource(access,previous.identity.userId,base,s);
+      return {library:{rows:list.rows.map(row=>row.id===id?saved:row)}};
+    });
+  }
   function unpublish(id:number){
     return work(async(access,previous,s)=>{
       const list=previous.library;
@@ -890,6 +899,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroups,openLibrary,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
