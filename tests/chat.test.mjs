@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProSession} from '../src/services/proSession.ts';
+import {createProApi} from '../src/api/proApi.ts';
+const base={bio:'Une présentation fictive suffisamment longue.',specialty:'Démo',country:'Bénin',languages:['fr'],years_of_experience:2};
+const profile={...base,id:8,user_id:2,role:'PROFESSIONAL',certifications:[],certification_status:'APPROVED'};
+async function setup(initial,...steps){
+  steps.unshift([200,initial]);
+  let stored=JSON.stringify({profileId:8,userId:2,role:initial.role,access:'test',refresh:'renew'});
+  const calls=[];
+  const api=createProApi(async(url,options)=>{
+    calls.push({path:url,...options});
+    const [status,data]=await steps.shift();
+    return Response.json(data,{status});
+  });
+  const session=createProSession(api,{read:async()=>stored,write:async s=>{stored=s;},clear:async()=>{stored=null;}},
+    async()=>true,()=>true);
+  await session.restore();
+  await session.unlock();
+  return {session,calls,stored:()=>stored};
+}
+
+
+
+
+const id='00000000-0000-4000-8000-000000000001';
+const thread={id,type:'PRIVATE',participants:[{id:2},{id:4,email:'hidden'}],unread_count:1};
+const links=[{id:3,patient_user_id:4,professional_id:8,status:'ACCEPTED',is_active:true}];
+const message={id:'00000000-0000-4000-8000-000000000002',type:'TEXT',sender_id:4,conversation:id,
+  content:'Bonjour',created_at:'2026-10-14T12:00:00Z'};
+async function opened(...steps){
+  const ctx=await setup(profile,[200,profile],[200,[thread]],[200,profile],[200,links],[200,thread],
+    [200,[message,{...message,sender_id:3,content:'hidden'}]],[200,profile],[200,links],...steps);
+  await ctx.session.openInbox();
+  assert.doesNotMatch(JSON.stringify(ctx.session.snapshot()),/hidden/);
+  await ctx.session.openChat(id);
+  assert.equal(ctx.session.snapshot().chat.messages.length,1);
+  return ctx;
+}
+test('text addressed to the selected discussion and erased on lock',async()=>{
+  const sent={...message,id:'00000000-0000-4000-8000-000000000003',sender_id:2,content:'Réponse'};
+  const {session,calls,stored}=await opened([200,thread],[201,sent],[200,[sent]]);
+  await session.openChat(id,' Réponse ');
+  assert.deepEqual(JSON.parse(calls.at(-2).body),{conversation:id,type:'TEXT',content:'Réponse'});
+  assert.equal(session.snapshot().chat.messages[0].mine,true);
+  session.lock();
+  assert.doesNotMatch(stored()+JSON.stringify(session.snapshot()),/Bonjour|Réponse|hidden/);
+});
+test('inactive links block access to history',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,[thread]],[200,profile],[200,[{...links[0],is_active:false}]]);
+  await session.openInbox();
+  await assert.rejects(session.openChat(id),/chat-access/);
+  assert.equal(calls.length,5);
+});
+test('membership or recipient changes block sending',async()=>{
+  for(const participants of [[{id:2},{id:5}],[{id:4},{id:5}]]){
+    const {session,calls}=await opened([200,{...thread,participants}]);
+    await assert.rejects(session.openChat(id,'Test'),/chat-access/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+    assert.equal(session.snapshot().chat,undefined);
+  }
+});
+test('no resubmission after ambiguous response',async()=>{
+  const {session,calls}=await opened([200,thread],[502,{}]);
+  await assert.rejects(session.openChat(id,'Test'),/chat-check/);
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});

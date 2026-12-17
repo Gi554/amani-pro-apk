@@ -1,12 +1,12 @@
 import type {prepareRegistration,evidencePart} from './registration';
-import type {createProApi, Reply, Links, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
+import type {createProApi, Reply, Chat, Inbox, Links, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; chat?:Chat; inbox?:Inbox; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -404,7 +404,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'day'|'links'>>>){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'day'|'links'|'chat'|'inbox'>>>){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -420,6 +420,26 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
         if(error instanceof Error&&error.message==='denied')update({step:'locked'});
         throw error;
       }
+    });
+  }
+  function openInbox(page=1){
+    return work(async(access,previous,s)=>({inbox:await api.inbox(access,previous.identity.userId,page,s)}));
+  }
+  function openChat(id:string,body?:string){
+    return work(async(access,previous,s)=>{
+      const thread=previous.inbox?.threads.find(item=>item.id===id)??previous.chat?.thread;
+      if(!thread||thread.id!==id||(body!==undefined&&previous.chat?.thread.id!==id))throw Error('chat-access');
+      let label='';
+      for(let page=1;page<=100;page++){
+        const links=await api.links(access,previous.identity.profileId,page,s);
+        current(s);
+        const link=links.rows.find(item=>item.user===thread.peer&&!item.pending);
+        if(link){label=link.label;break;}
+        if(!links.more)break;
+      }
+      if(!label)throw Error('chat-access');
+      const chat=await api.chat(access,previous.identity.userId,thread,label,s,body);
+      return {chat};
     });
   }
   function openLinks(page=1){
@@ -500,6 +520,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
