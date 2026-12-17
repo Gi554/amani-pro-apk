@@ -48,6 +48,7 @@ function balance(data:Payload|undefined):Wallet|null{
   return available&&pending&&requested&&withdrawn&&total?
     {available,pending,requested,withdrawn,total,currency:data.currency}:null;
 }
+export type Notices={items:{id:number;label:string;read:boolean;time:number}[];page:number;more:boolean};
 export type Link={id:number;user:number;pending:boolean;label:string};
 export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
@@ -122,7 +123,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|pro\/transactions)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|notifications|pro\/transactions)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -135,10 +136,11 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
   }
   return {
     listen(access:string,id:string,refresh:()=>void,offline:()=>void){
-      if(!uuid(id))throw Error('chat-access');
+      const notifications=id==='notifications';
+      if(!notifications&&!uuid(id))throw Error('chat-access');
       const NativeSocket=WebSocket as unknown as new(url:string,protocols:string[],
         options:{headers:Record<string,string>})=>WebSocket;
-      const socket=new NativeSocket(origin.replace('https:','wss:')+'/ws/chat/'+id+'/',[],
+      const socket=new NativeSocket(origin.replace('https:','wss:')+(notifications?'/ws/notifications/':'/ws/chat/'+id+'/'),[],
         {headers:{Authorization:'Bearer '+access}});
       let closed=false;
       const close=()=>{
@@ -146,12 +148,12 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         closed=true;
         socket.close();
       };
-      socket.onopen=()=>{if(!closed)refresh();};
+      socket.onopen=()=>{if(!closed&&!notifications)refresh();};
       socket.onmessage=event=>{
         if(closed||typeof event.data!=='string')return;
         try{
           const message=JSON.parse(event.data);
-          if(message?.type==='message.created')refresh();
+          if(message?.type===(notifications?'notification.created':'message.created'))refresh();
         }catch{ /* Ignore malformed notifications. */ }
       };
       socket.onerror=socket.onclose=()=>{if(!closed){close();offline();}};
@@ -282,6 +284,31 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
           purpose:op.purpose==='CONSULTATION'?'Consultation':op.purpose==='CHAT_UNLOCK'?'Messagerie':'Autre'});
       }
       return {summary,wallet,page,rows:available?rows:null,more:available&&!!ops.data.next,partial};
+    },
+    async notices(access:string,user:number,page:number,s:AbortSignal,read?:number):Promise<Notices>{
+      if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
+      const root='/api/notifications/';
+      if(read!==undefined){
+        if(!Number.isSafeInteger(read)||read<1)throw Error('denied');
+        const receipt=await request(root+read+'/mark_read/',s,{},access);
+        if(receipt.status===401||receipt.status===403)throw Error('denied');
+        if(receipt.status!==200||receipt.data.recipient!==user||receipt.data.id!==read||receipt.data.is_read!==true)
+          throw Error('notice-check');
+      }
+      const {data,status}=await request(root+'?page='+page,s,undefined,access);
+      if(status===401||status===403)throw Error('denied');
+      if(status!==200||!Array.isArray(data.results))throw Error('unavailable');
+      const items:Notices['items']=[];
+      const labels=new Map([['MESSAGE','Nouveau message'],['SUPPORT_GROUP_SESSION_STARTED','Groupe de parole ouvert'],
+        ['APPOINTMENT_SCHEDULED','Rendez-vous planifié'],['APPOINTMENT_CONFIRMED','Rendez-vous confirmé'],
+        ['APPOINTMENT_CANCELLED','Rendez-vous annulé'],['APPOINTMENT_RESCHEDULED','Rendez-vous déplacé'],
+        ['APPOINTMENT_REMINDER','Rappel de rendez-vous'],['MODERATION_WARNING','Avis de modération']]);
+      for(const row of data.results){
+        const time=instant(row?.created_at);
+        if(!Number.isSafeInteger(row?.id)||row.id<1||time===null||row.recipient!==user||typeof row.is_read!=='boolean')continue;
+        items.push({id:row.id,time,read:row.is_read,label:labels.get(row.notification_type)??'Notification Amani'});
+      }
+      return {items,page,more:!!data.next};
     },
     async links(access:string,owner:number,page:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
