@@ -3,7 +3,7 @@ type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
 export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
-  async function request(path: string, signal: AbortSignal, body?: Payload|FormData, access?: string): Promise<Reply> {
+  async function request(path: string, signal: AbortSignal, body?: Payload|FormData, access?: string, method?: 'PATCH'): Promise<Reply> {
     if (!path.startsWith('/api/') || path.includes('\\') || new URL(path, origin).origin !== origin ||
         !new URL(path, origin).pathname.startsWith('/api/')) throw Error('invalid-path');
     if (signal.aborted) throw Error('cancelled');
@@ -17,7 +17,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       if (body&&!multipart) headers['Content-Type']='application/json';
       if (access) headers.Authorization='Bearer '+access;
       const response = await send(origin+path, {
-        method: body ? 'POST' : 'GET', headers, signal:controller.signal,
+        method: method??(body ? 'POST' : 'GET'), headers, signal:controller.signal,
         body: multipart ? body : body ? JSON.stringify(body) : undefined, credentials:'omit', redirect:'error'
       });
       const text = await response.text();
@@ -36,6 +36,8 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    editProfile: (access:string,body:Payload,s:AbortSignal) =>
+      request('/api/pro/profile/',s,body,access,'PATCH'),
     addDocument: (access:string,body:FormData,s:AbortSignal) =>
       request('/api/pro/certifications/',s,body,access),
     register: (role:'PROFESSIONAL'|'VOLUNTEER',body:FormData,s:AbortSignal) =>

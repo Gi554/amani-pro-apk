@@ -1,3 +1,4 @@
+import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
 import {RegistrationForm} from './src/navigation/RegistrationForm';
@@ -7,6 +8,12 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
 const errors:Record<string,string>={
+  country:'Indiquez votre pays.',
+  languages:'Indiquez au moins une langue.',
+  unchanged:'Aucune modification à enregistrer.',
+  conflict:'Le profil a changé. Vérifiez les informations reçues avant de continuer.',
+  'bad-profile':'Le serveur a refusé cette modification. Vérifiez les champs.',
+  'save-unknown':'Modification non confirmée. Déverrouillez le dossier et vérifiez votre profil.',
   title:'Indiquez un intitulé de 2 à 100 caractères, sans lien ni point.',
   list:'La liste des pièces est indisponible. Actualisez le dossier avant de déposer un justificatif.',
   duplicate:'Une pièce porte déjà ce nom. Vérifiez la liste avant tout nouvel envoi.',
@@ -177,6 +184,12 @@ export default function App(){
       </>}
       {state.step==='verified'&&<View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
+        {state.presentation&&<ProfileEditor profile={state.presentation}
+          professional={state.identity.role==='PROFESSIONAL'} busy={busy}
+          submit={(base,next,done)=>void perform(async()=>{
+            await session.savePresentation(base,next);
+            done();
+          },'Présentation enregistrée.')}/>}
         <Text style={styles.text} accessibilityLiveRegion="polite">{{
           approved:'Votre dossier est validé.',
           pending:'Votre dossier est en attente de validation.',
