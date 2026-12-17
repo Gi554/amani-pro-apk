@@ -54,3 +54,32 @@ test('no call if payment, modality, active assignment or appointment is missing'
     await assert.rejects(session.prepareRoom(2,()=>assert.fail()),/room-denied/);
   }
 });
+
+test('withdrawing a ring uses authenticated signaling, never completes a visit',async t=>{
+  const original=globalThis.WebSocket;
+  let socket;
+  globalThis.WebSocket=class{
+    constructor(url,protocols,options){socket=this;this.url=url;this.options=options;}
+    send(value){this.frame=JSON.parse(value);}
+    close(){this.closed=true;}
+  };
+  t.after(()=>{globalThis.WebSocket=original;});
+  const {session,calls}=await opened(visit);
+  let transport;
+  await session.prepareRoom(2,(_,api)=>{transport=api;});
+  const id='00000000-0000-4000-8000-000000000010';
+  const attempt=transport.withdraw(id);
+  assert.ok(socket.url.endsWith('/ws/call/'+id+'/'));
+  assert.equal(socket.options.headers.Authorization,'Bearer test');
+  socket.onopen();
+  assert.deepEqual(socket.frame,{type:'call.ended',duration:0});
+  socket.onmessage({data:'{"type":"call.ended"}'});
+  await attempt;
+  assert.ok(socket.closed);
+  const late=transport.withdraw(id);
+  session.lock();
+  socket.onopen();
+  await assert.rejects(late,/cancel-unconfirmed/);
+  assert.equal(socket.frame,undefined);
+  assert.ok(calls.every(c=>c.method==='GET'));
+});
