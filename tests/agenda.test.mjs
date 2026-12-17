@@ -87,3 +87,33 @@ test('agenda retains only explicitly enabled safe pseudonyms',async()=>{
   assert.deepEqual(agenda.entries.map(row=>row.label),['Étoile',undefined,undefined]);
   assert.doesNotMatch(JSON.stringify(agenda),/private/);
 });
+
+test('past consultations filter owner, status and duplicates and only expose allowed fields',async()=>{
+  const row={...meeting,status:'CANCELLED',cancelled_by:2,notes:'private',cancellation_reason:'private',duration_minutes:30};
+  const {session,calls}=await setup(profile,[200,profile],[200,{next:'https://example.invalid',results:[
+    row,row,meeting,{...row,id:4,connection_detail:{professional_id:99}},null
+  ]}],[200,profile],[200,row],[200,profile]);
+  await session.openHistory('CANCELLED',2);
+  assert.ok(calls.at(-1).path.endsWith('/consultations/?status=CANCELLED&page=2'));
+  const {history}=session.snapshot();
+  assert.equal(history.entries.length,1);
+  assert.ok(history.more&&history.partial);
+  assert.equal(history.entries[0].cancelledBy,'you');
+  await session.openHistory('CANCELLED',2,2);
+  assert.ok(calls.at(-1).path.endsWith('/consultations/2/'));
+  assert.equal(session.snapshot().historyEntry.durationMinutes,30);
+  assert.doesNotMatch(JSON.stringify(session.snapshot()),/private/);
+  await assert.rejects(session.openHistory('CANCELLED',2,4),/unavailable/);
+  assert.ok(calls.every(call=>call.method==='GET'&&!call.path.endsWith('/4/')));
+  session.lock();
+  assert.equal(session.snapshot().history,undefined);
+});
+test('history detail rejects reassigned, changed or mismatched appointments',async()=>{
+  const row={...meeting,status:'COMPLETED'};
+  for(const changed of [{id:3},{status:'SCHEDULED'},{connection_detail:{professional_id:99}}]){
+    const {session}=await setup(profile,[200,profile],[200,[row]],[200,profile],[200,{...row,...changed}]);
+    await session.openHistory('COMPLETED');
+    await assert.rejects(session.openHistory('COMPLETED',1,2),/unavailable/);
+    assert.equal(session.snapshot().historyEntry,undefined);
+  }
+});
