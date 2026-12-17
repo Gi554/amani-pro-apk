@@ -3,7 +3,18 @@ type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
 export type AgendaKind='slots'|'consultations';
-type Entry={id:number;start:number|null;end:number|null;status:string;mode:string};
+export type SlotChange={action:'create';start:number;end:number}|
+  {action:'edit';id:number;start:number;end:number}|{action:'remove';id:number};
+function validateWrite(status:number,expected:number){
+  if(status===401||status===403)throw Error('denied');
+  if(status===429)throw Error('limited');
+  if([400,404,409].includes(status))throw Error('agenda-conflict');
+  if(status!==expected)throw Error('agenda-unknown');
+}
+function future(time:number){
+  return Number.isFinite(new Date(time).getTime())&&time>Date.now();
+}
+type Entry={code:string;id:number;start:number|null;end:number|null;status:string;mode:string};
 export type Agenda={kind:AgendaKind;page:number;next:boolean;entries:Entry[];partial:boolean};
 const slotLabels=new Map([['AVAILABLE','Libre'],['BOOKED','Réservé'],['CANCELLED','Annulé']]);
 const appointmentLabels=new Map([['REQUESTED','Demandé'],['SCHEDULED','Planifié'],['CONFIRMED','Confirmé'],
@@ -33,14 +44,14 @@ function parseAgenda(data:Payload,kind:AgendaKind,page:number,owner:number):Agen
     if(!status||mode===undefined||start===null||(slots&&(end===null||end<=start)))partial=true;
     if(slots&&(start===null||end===null||end<=start))continue;
     seen.add(row.id);
-    entries.push({id:row.id,start,end,status:status??'Statut inconnu',mode:mode??'Mode inconnu'});
+    entries.push({code:status?row.status:'UNKNOWN',id:row.id,start,end,status:status??'Statut inconnu',mode:mode??'Mode inconnu'});
   }
   entries.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity));
   return {kind,page,entries,partial,next:typeof data.next==='string'&&data.next.length>0};
 }
 
 export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
-  async function request(path: string, signal: AbortSignal, body?: Payload|FormData, access?: string, method?: 'PATCH'): Promise<Reply> {
+  async function request(path: string, signal: AbortSignal, body?: Payload|FormData, access?: string, method?: 'PATCH'|'DELETE'): Promise<Reply> {
     if (!path.startsWith('/api/') || path.includes('\\') || new URL(path, origin).origin !== origin ||
         !new URL(path, origin).pathname.startsWith('/api/')) throw Error('invalid-path');
     if (signal.aborted) throw Error('cancelled');
@@ -74,6 +85,43 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    async changeSlot(access:string,owner:number,original:Agenda,change:SlotChange,s:AbortSignal){
+      const path='/api/availability-slots/';
+      const selected=change.action==='create'?undefined:original.entries.find(row=>row.id===change.id);
+      if(original.kind!=='slots'||(change.action!=='create'&&selected?.code!=='AVAILABLE'))throw Error('denied');
+      if(change.action!=='remove'&&(!future(change.start)||!future(change.end)||change.start>=change.end))throw Error('interval');
+      let found=false;
+      for(let page=1;;page++){
+        if(page>100)throw Error('unavailable');
+        const {status,agenda}=await this.agenda(access,'slots',page,owner,s);
+        validateWrite(status,200);
+        if(!agenda||agenda.partial)throw Error('agenda-conflict');
+        for(const row of agenda.entries){
+          if(row.id===selected?.id){
+            if(row.code!=='AVAILABLE'||row.start!==selected.start||row.end!==selected.end)throw Error('agenda-conflict');
+            found=true;
+          }else if(change.action!=='remove'&&row.code!=='CANCELLED'&&row.start!==null&&row.end!==null&&row.start<change.end&&row.end>change.start){
+            throw Error('overlap');
+          }
+        }
+        if(!agenda.next)break;
+      }
+      if(selected&&!found)throw Error('agenda-conflict');
+      if(change.action==='remove'){
+        const reply=await request(path+change.id+'/',s,undefined,access,'DELETE');
+        validateWrite(reply.status,200);
+        if(typeof reply.data.message!=='string')throw Error('agenda-unknown');
+        return;
+      }
+      if(!future(change.start))throw Error('interval');
+      const body={starts_at:new Date(change.start).toISOString(),ends_at:new Date(change.end).toISOString()};
+      const reply=change.action==='create'?await request(path,s,body,access):
+        await request(path+change.id+'/',s,body,access,'PATCH');
+      validateWrite(reply.status,selected?200:201);
+      const row=parseAgenda({results:[reply.data]},'slots',1,owner).entries[0];
+      if(!row||row.code!=='AVAILABLE'||(selected&&row.id!==selected.id)||row.start!==change.start||row.end!==change.end)
+        throw Error('agenda-unknown');
+    },
     async agenda(access:string,kind:AgendaKind,page:number,owner:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1||!['slots','consultations'].includes(kind))throw Error('unavailable');
       const path=kind==='slots'?'/api/availability-slots/':'/api/consultations/';

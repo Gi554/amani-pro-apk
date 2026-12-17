@@ -1,5 +1,5 @@
 import type {prepareRegistration,evidencePart} from './registration';
-import type {createProApi, Reply, Agenda, AgendaKind} from '../api/proApi';
+import type {createProApi, Reply, SlotChange, Agenda, AgendaKind} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
@@ -418,6 +418,33 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       update({...state,agenda});
     });
   }
-  return {openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  function changeSlot(change:SlotChange){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.approved||state.agenda?.kind!=='slots')throw Error('denied');
+      const {identity,agenda}=state;
+      const access=await loadSaved(s,identity);
+      current(s);
+      if(!state.approved)throw Error('denied');
+      try{
+        await api.changeSlot(access,identity.profileId,agenda,change,s);
+      }catch(error){
+        current(s);
+        if(error instanceof Error&&error.message==='denied')update({step:'locked'});
+        if(error instanceof Error&&['offline','timeout'].includes(error.message))throw Error('agenda-unknown');
+        throw error;
+      }
+      current(s);
+      try{
+        const result=await api.agenda(access,agenda.kind,1,identity.profileId,s);
+        current(s);
+        if(!result.agenda)throw Error('unavailable');
+        update({...state,agenda:result.agenda});
+      }catch{
+        current(s);
+        throw Error('reload-agenda');
+      }
+    });
+  }
+  return {changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
