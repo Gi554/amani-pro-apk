@@ -13,7 +13,8 @@ import type {WorkspaceTab} from './src/components';
 import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
-import {AgendaPanel} from './src/navigation/AgendaPanel';
+import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type AgendaDone,type AgendaEntry} from './src/screens/agenda';
+type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
 import {GroupsPanel} from './src/navigation/GroupsPanel';
@@ -105,6 +106,12 @@ export default function App(){
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
   const [room,setRoom]=useState<Room>();
+  const [kind,setKind]=useState<AgendaKind>('consultations');
+  const [editor,edit]=useState<Editor>();
+  const [done,setDone]=useState<AgendaDone>();
+  useEffect(()=>{
+    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);}
+  },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
   const [sending,setSending]=useState(false);
@@ -115,7 +122,7 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room)))return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select('day');
@@ -126,7 +133,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab]);
+  },[state,section,busy,room,tab,editor]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -198,7 +205,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        setTab('day');setDrafts({});setRoom(undefined);
+        setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -240,12 +247,58 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    edit(undefined);setDone(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
-    if(next==='agenda')void perform(()=>typeof detail==='number'?session.openEntry(detail):
-      session.openAgenda(detail??'consultations'));
+    if(next==='agenda'&&typeof detail==='number'){
+      setKind('consultations');
+      void perform(async()=>{
+        await session.openEntry(detail);
+        const current=session.snapshot();
+        if(current.step!=='verified'||!current.approved)return;
+        const entry=current.agenda?.entries.find(item=>item.id===detail);
+        if(!entry)throw Error('agenda-conflict');
+        edit({kind:'consultations',entry});
+      });
+    }else if(next==='agenda')openList(detail==='slots'?'slots':'consultations');
+  }
+  function openList(next:AgendaKind,page=1){
+    if(busy)return;
+    edit(undefined);setKind(next);setDone(undefined);
+    void perform(()=>session.openAgenda(next,page));
+  }
+  function openEditor(next:AgendaKind,id?:number){
+    if(busy||state.step!=='verified'||session.snapshot()!==state||state.agenda?.kind!==next)return;
+    const entry=state.agenda.entries.find(item=>item.id===id);
+    setDone(undefined);setReasonCode('');setNotice('');
+    if(entry)edit({kind:next,entry});
+    else if(next==='slots'&&id===undefined)edit({kind:next});
+  }
+  function saveEntry(action:AgendaDone,save:()=>Promise<void>){
+    if(busy||session.snapshot()!==state)return;
+    void perform(async()=>{
+      await save();
+      const current=session.snapshot();
+      if(current.step==='verified'&&current.approved){edit(undefined);setDone(action);}
+    });
+  }
+  function agendaDetail(){
+    if(!editor||state.step!=='verified'||!state.approved)return null;
+    const reload=()=>openList(editor.kind,state.agenda?.page);
+    const props={busy,onReload:reload,onBack:reload,
+      error:!busy&&!state.agenda&&!['agenda-unknown','reload-agenda'].includes(reasonCode)
+        ?toAgendaError('agenda-conflict'):reasonCode?toAgendaError(reasonCode):undefined};
+    if(editor.kind==='slots')return <SlotScreen {...props} key={editor.entry?.id??'create'} slot={editor.entry}
+      onChange={change=>saveEntry(change.action,()=>session.changeSlot(change))}/>;
+    const meeting=editor.entry;
+    return <MeetingScreen {...props} key={meeting.id} role={state.identity.role} meeting={meeting}
+      options={state.agenda?.moving===meeting.id?state.agenda.options:undefined}
+      onLoadSlots={page=>void perform(()=>session.chooseSlot(meeting.id,page))}
+      onChange={change=>saveEntry(change.action,()=>session.changeMeeting(change))}
+      onJoin={()=>void perform(()=>session.prepareRoom(meeting.id,(visit,transport)=>{
+        edit(undefined);setRoom({...visit,api:createCalls(transport.get,transport.post)});
+      }))}/>;
   }
   function auth(){
     if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
@@ -317,7 +370,8 @@ export default function App(){
       void perform(()=>session.openAgenda('consultations'));
     }}/>}
     </SafeAreaView>}
-    {workspace&&visible&&state.step==='verified'&&!room&&<Workspace approved={state.approved}
+    {workspace&&visible&&!room&&editor&&agendaDetail()}
+    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -326,6 +380,11 @@ export default function App(){
         refreshing={busy} error={reasonCode?toDayError(reasonCode):undefined}
         onOpenAlerts={()=>notifications()} onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
         onOpenRequests={()=>select('people')} onOpenSlots={()=>select('agenda','slots')}/>:
+      section==='home'&&tab==='agenda'?<AgendaScreen role={state.identity.role} kind={kind}
+        agenda={state.agenda?.kind===kind?state.agenda:undefined} refreshing={busy} done={done}
+        error={reasonCode?toAgendaError(reasonCode):undefined} onOpen={openList}
+        onOpenMeeting={id=>openEditor('consultations',id)} onOpenSlot={id=>openEditor('slots',id)}
+        onNewSlot={()=>openEditor('slots')}/>:
       <SafeAreaView edges={['top','left','right']} style={styles.page}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
@@ -360,13 +419,6 @@ export default function App(){
         {tab==='people'&&state.approved&&<LinksPanel links={state.links} busy={busy}
           open={page=>void perform(()=>session.openLinks(page))}
           decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
-        {tab==='agenda'&&state.approved&&<AgendaPanel join={id=>void perform(()=>session.prepareRoom(id,(visit,transport)=>{
-          setRoom({...visit,api:createCalls(transport.get,transport.post)});
-        }))} agenda={state.agenda} busy={busy}
-          choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
-          act={change=>{if(session.snapshot()===state)void perform(()=>session.changeMeeting(change),'Rendez-vous mis à jour.');}}
-          save={change=>{if(session.snapshot()===state)void perform(()=>session.changeSlot(change),'Créneau mis à jour.');}}
-          open={(kind,page)=>void perform(()=>session.openAgenda(kind,page))}/>}
         </>}
         {(tab==='space'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}
