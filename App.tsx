@@ -1,3 +1,4 @@
+import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
@@ -184,6 +185,8 @@ export default function App(){
       </>}
       {state.step==='verified'&&<View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
+        {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
+          open={(kind,page)=>void perform(()=>session.openAgenda(kind,page))}/>}
         {state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}
           submit={(base,next,done)=>void perform(async()=>{
