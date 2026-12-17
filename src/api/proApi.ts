@@ -24,6 +24,30 @@ function checkChat(status:number,expected=200){
 }
 export type PendingAlert={id:number;time:number;escalated:boolean};
 export type AlertDesk={items:PendingAlert[];receipt?:'mine'|'other'|'unknown'};
+export type MoneySummary={month:string;gross:string;commission:string;net:string;currency:string};
+export type Wallet={available:string;pending:string;requested:string;withdrawn:string;total:string;currency:string};
+type Operation={id:number;time:number;status:string;gross:string;net:string|null;currency:string;purpose:string};
+export type Earnings={summary:MoneySummary|null;wallet:Wallet|null;page:number;more:boolean;rows:Operation[]|null;partial:boolean};
+function money(raw:unknown){
+  if(typeof raw!=='string'&&typeof raw!=='number')return null;
+  const value=String(raw);
+  if(!/^\d{1,14}(\.\d{1,2})?$/.test(value)||Number(value)>Number.MAX_SAFE_INTEGER/100)return null;
+  return value.replace(/\.00$/,'');
+}
+function currency(code:unknown):code is string{return typeof code==='string'&&/^[A-Z]{3}$/.test(code);}
+function monthly(data:Payload):MoneySummary|null{
+  const {month,currency:unit}=data;
+  const gross=money(data.gross),net=money(data.net),commission=money(data.commission);
+  if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[012])$/.test(month)||!currency(unit)||!gross||!commission||!net)return null;
+  return {month,gross,net,commission,currency:unit};
+}
+function balance(data:Payload|undefined):Wallet|null{
+  if(!data||!currency(data.currency))return null;
+  const available=money(data.available),pending=money(data.pending),requested=money(data.payout_requested),
+    withdrawn=money(data.withdrawn),total=money(data.total_earned);
+  return available&&pending&&requested&&withdrawn&&total?
+    {available,pending,requested,withdrawn,total,currency:data.currency}:null;
+}
 export type Link={id:number;user:number;pending:boolean;label:string};
 export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
@@ -98,7 +122,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|pro\/transactions)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -237,6 +261,27 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     audioFile(access:string,thread:string,message:string,signal:AbortSignal,
       create:typeof import('../services/attachment').createAttachment){
       return create((path,s)=>request(path,s??signal,undefined,access),origin)(thread,message,signal);
+    },
+    async earnings(access:string,page:number,s:AbortSignal):Promise<Earnings>{
+      if(!Number.isSafeInteger(page)||page<=0)throw Error('unavailable');
+      const get=(path:string)=>request(path,s,undefined,access).catch(()=>({status:0,data:{} as Payload}));
+      const [stats,ops]=await Promise.all([get('/api/pro/earnings/summary/'),get('/api/pro/transactions/?page='+page)]);
+      if([stats.status,ops.status].some(status=>status===401||status===403))throw Error('denied');
+      const summary=stats.status===200?monthly(stats.data):null;
+      const wallet=stats.status===200?balance(stats.data.wallet as Payload):null;
+      const results=ops.data.results;
+      const rows:Operation[]=[];
+      let partial=false;
+      const available=ops.status===200&&Array.isArray(results);
+      const statuses=new Map([['PENDING','En attente'],['SUCCESS','Payé'],['FAILED','Échec'],['REFUNDED','Remboursé'],['CREDITED','Avoir']]);
+      if(available)for(const op of results){
+        const time=instant(op?.created_at),gross=money(op?.amount);
+        if(!Number.isSafeInteger(op?.id)||op.id<1||time===null||!gross||!currency(op.currency)){partial=true;continue;}
+        const net=op.status==='SUCCESS'?money(op.net_amount):null;
+        rows.push({time,id:op.id,gross,net,currency:op.currency,status:statuses.get(op.status)??'Statut inconnu',
+          purpose:op.purpose==='CONSULTATION'?'Consultation':op.purpose==='CHAT_UNLOCK'?'Messagerie':'Autre'});
+      }
+      return {summary,wallet,page,rows:available?rows:null,more:available&&!!ops.data.next,partial};
     },
     async links(access:string,owner:number,page:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
