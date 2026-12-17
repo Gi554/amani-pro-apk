@@ -2,9 +2,11 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
-import {MediaControls} from './src/navigation/MediaControls';
+import {Conversation} from './src/navigation/Conversation';
+import {InboxScreen,toChatError} from './src/screens/messages';
+import type {Upload} from './src/api/proApi';
 import {attachmentTypes,describeAttachment} from './src/services/messaging';
-import {ChatPanel} from './src/navigation/ChatPanel';
+
 import {PeopleScreen,RequestScreen,PersonScreen,toPeopleError,type PersonLink,type Decision} from './src/screens/people';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
 import {AlertDeskPanel,alertsEnabled} from './src/navigation/AlertDeskPanel';
@@ -105,6 +107,7 @@ export default function App(){
   const sequence=useRef(0);
 
   const [tab,setTab]=useState<WorkspaceTab>('day');
+  const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
   const [room,setRoom]=useState<Room>();
   const [kind,setKind]=useState<AgendaKind>('consultations');
@@ -113,7 +116,7 @@ export default function App(){
   const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);}
+    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -125,7 +128,7 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person)))return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select('day');
@@ -136,7 +139,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,editor,person]);
+  },[state,section,busy,room,tab,editor,person,thread]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -158,7 +161,7 @@ export default function App(){
       describeAttachment(result.result);
       setAttachment({owner,thread,file:result.result});
     }catch{
-      if(attempt===picker.current)setNotice('Format ou taille de fichier non accepté.');
+      if(attempt===picker.current)setReasonCode('file');
     }
   }
   const owner=state.step==='verified'?JSON.stringify(state.identity):'';
@@ -208,7 +211,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);
+        setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -250,7 +253,7 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -286,9 +289,32 @@ export default function App(){
       if(current.step==='verified'&&current.approved){edit(undefined);setDone(action);}
     });
   }
+  function inbox(page:number){
+    if(busy)return;
+    enter(undefined);
+    void perform(()=>session.openInbox(page));
+  }
+  function conversation(){
+    if(!thread||state.step!=='verified'||!state.approved)return null;
+    const {id,page}=thread;
+    const file=attachment?.owner===owner&&attachment.thread===id?attachment.file:undefined;
+    const chat=state.chat?.thread.id===id?state.chat:undefined;
+    async function send(body:string|Upload){
+      const current=session.snapshot();
+      if(busy||current.step!=='verified'||current.chat?.thread.id!==id)return false;
+      let confirmed=false;
+      await perform(async()=>{await session.openChat(id,body);confirmed=true;});
+      return confirmed;
+    }
+    return <Conversation key={id} id={id} chat={chat} live={state.live} busy={busy} reason={reasonCode}
+      draft={lastDrafts[id]??''} change={text=>setDrafts(old=>({...old,[id]:text}))} send={send}
+      file={file} pick={()=>{setReasonCode('');void attach(id);}}
+      remove={()=>{setAttachment(undefined);setReasonCode('');}}
+      reload={()=>{if(!busy)void perform(()=>session.openChat(id));}} back={()=>inbox(page)}/>;
+  }
   function openPeople(page:number){
     if(busy)return;
-    focusPerson(undefined);decided(undefined);
+    focusPerson(undefined);decided(undefined);enter(undefined);
     void perform(()=>session.openLinks(page));
   }
   function visit(id:number){
@@ -409,7 +435,8 @@ export default function App(){
     </SafeAreaView>}
     {workspace&&visible&&!room&&editor&&agendaDetail()}
     {workspace&&visible&&!room&&person&&peopleDetail()}
-    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&<Workspace approved={state.approved}
+    {workspace&&visible&&!room&&thread&&conversation()}
+    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -418,6 +445,15 @@ export default function App(){
         refreshing={busy} error={reasonCode?toDayError(reasonCode):undefined}
         onOpenAlerts={()=>notifications()} onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
         onOpenRequests={()=>select('people')} onOpenSlots={()=>select('agenda','slots')}/>:
+      section==='home'&&tab==='messages'?<InboxScreen role={state.identity.role}
+        inbox={state.inbox&&{...state.inbox,threads:state.inbox.threads.map(item=>({...item,
+          waiting:attachment?.owner===owner&&attachment.thread===item.id?'file':lastDrafts[item.id]?.trim()?'draft':undefined}))}}
+        refreshing={busy} error={reasonCode?toChatError(reasonCode):undefined}
+        onOpenPage={inbox} onOpenPeople={()=>select('people')} onOpenThread={id=>{
+          if(busy||!state.inbox?.threads.some(item=>item.id===id))return;
+          enter({id,page:state.inbox.page});
+          void perform(()=>session.openChat(id));
+        }}/>:
       section==='home'&&tab==='people'?<PeopleScreen role={state.identity.role} links={state.links}
         refreshing={busy} error={reasonCode?toPeopleError(reasonCode):undefined} done={decision}
         onOpenPage={openPeople} onOpenPerson={visit} onOpenRequest={visit}/>:
@@ -436,24 +472,6 @@ export default function App(){
         {alertsEnabled&&state.approved&&<AlertDeskPanel desk={state.alerts} busy={busy}
           refresh={()=>void perform(session.openAlerts)}
           accept={id=>{if(session.snapshot()===state)void perform(()=>session.acknowledgeAlert(id));}}/>}
-        {tab==='messages'&&<>
-        {state.approved&&<ChatPanel drafts={lastDrafts} set={setDrafts} live={!!state.live} watch={session.watchChat} inbox={state.inbox} chat={state.chat} busy={busy}
-          open={page=>void perform(()=>session.openInbox(page))}
-          read={(id,text,done)=>void perform(async()=>{await session.openChat(id,text);done?.();})}/>}
-        {state.approved&&attachment&&attachment.owner===owner&&state.chat?.thread.id!==attachment.thread&&<>
-          <Text>Pièce en attente dans la discussion {attachment.thread.slice(0,8)}. Rouvrez cette discussion pour confirmer.</Text>
-          {button('Abandonner la pièce',()=>setAttachment(undefined))}
-        </>}
-        {state.approved&&state.chat&&<MediaControls key={state.chat.thread.id} busy={busy}
-          file={attachment?.owner===owner&&attachment.thread===state.chat.thread.id?attachment.file:undefined}
-          pick={()=>void attach(state.chat!.thread.id)} remove={()=>setAttachment(undefined)}
-          send={async upload=>{
-            if(session.snapshot()!==state)return false;
-            let sent=false;
-            await perform(async()=>{await session.openChat(state.chat!.thread.id,upload);sent=true;});
-            return sent;
-          }}/>}
-        </>}
         {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
           data={state.groups} open={()=>void perform(()=>session.openGroups())}
           save={input=>{if(session.snapshot()===state)void perform(()=>session.openGroups(input),'Groupe mis à jour.');}}/>}

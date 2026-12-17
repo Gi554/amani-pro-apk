@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {requireOptionalNativeModule} from 'expo';
-import {AppState,Button,Text,View} from 'react-native';
+import {AppState} from 'react-native';
+import {VoiceMessage} from '../screens/messages';
 import {session} from './proRuntime';
 import {createAttachment} from '../services/attachment';
 
@@ -11,9 +12,9 @@ const player=requireOptionalNativeModule<{
   stop:(key:string)=>Promise<void>;
 }>('AmaniPlayback');
 let serial=0;
-const seconds=(ms:number)=>Math.floor(ms/1000)+' s';
 
-export function VoicePlayer({id}:{id:string}){
+
+export function VoicePlayer({id,mine}:{id:string;mine:boolean}){
   const [position,report]=useState<Position>();
   const [busy,setBusy]=useState(false);
   const [failed,warn]=useState(false);
@@ -62,9 +63,7 @@ export function VoicePlayer({id}:{id:string}){
       if(current===job.current){clear();report(undefined);warn(true);}
     }finally{setBusy(false);}
   }
-  return <View>
-    <Button title={busy?'Chargement…':position?.playing?'Pause':'Écouter le vocal'} disabled={!player||busy} onPress={()=>void toggle()}/>
-    {position&&<Text>{seconds(position.position)} / {seconds(position.duration)}</Text>}
-    {(failed||!player)&&<Text>Lecture indisponible.</Text>}
-  </View>;
+  return <VoiceMessage mine={mine} positionMs={position?.position} durationMs={position?.duration}
+    status={!player?'unavailable':busy?'loading':failed?'failed':position?.playing?'playing':position?'paused':'idle'}
+    onToggle={()=>void toggle()}/>;
 }
