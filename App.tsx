@@ -18,8 +18,8 @@ import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type AgendaDone,type AgendaEntry} from './src/screens/agenda';
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
-import {NoticeSettings} from './src/navigation/NoticeSettings';
-import {NoticesPanel} from './src/navigation/NoticesPanel';
+import {NoticesScreen,NoticeSettingsScreen,toNoticeError} from './src/screens/notices';
+
 import {SpaceScreen,type SpacePage} from './src/screens/space';
 import {ResourcePanel,type ResourceForm} from './src/navigation/ResourcePanel';
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
@@ -740,10 +740,13 @@ export default function App(){
           void perform(()=>session.savePrice(base,change)).finally(()=>holdPrice(undefined));
         }}/>}
     {workspace&&visible&&panel==='preferences'&&state.step==='verified'&&state.approved&&!room&&
-      <NoticeSettings data={state.preferences} busy={busy} message={notice} onBack={()=>notifications()} open={settings}/>}
+      <NoticeSettingsScreen preferences={state.preferences} busy={busy} error={reasonCode?toNoticeError(reasonCode):undefined}
+        onBack={()=>notifications()} onReload={()=>settings()} onToggle={settings}/>}
     {workspace&&visible&&panel==='notices'&&state.step==='verified'&&state.approved&&!room&&
-      <NoticesPanel data={state.notices} busy={busy} open={notifications} message={notice} waiting={newNotice}
-        back={()=>select('space')} groups={state.identity.role==='PROFESSIONAL'} settings={()=>settings()} visit={visitNotice}/>}
+      <NoticesScreen notices={state.notices} role={state.identity.role} fresh={newNotice} refreshing={busy}
+        error={reasonCode?toNoticeError(reasonCode):undefined} onOpenPage={page=>notifications(page)}
+        onMarkRead={id=>{if(state.notices?.items.some(row=>row.id===id&&!row.read))notifications(state.notices.page,id);}}
+        onBack={()=>select('space')} onOpenSettings={()=>settings()} onOpen={visitNotice}/>}
     {workspace&&visible&&panel==='resources'&&section==='home'&&state.step==='verified'&&state.approved&&!room&&<ResourcePanel back={()=>select('space')} message={notice} busy={busy} data={state.library}
           archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
           unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
