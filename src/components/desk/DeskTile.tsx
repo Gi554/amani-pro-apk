@@ -1,8 +1,19 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { radii, spacing, TableSurface, useTheme } from '../../theme';
 import { ProText } from '../text/ProText';
-import { Clip, Coin, Gathering, Headphones, NameCard, Pen } from './objects';
+import {
+  Clip,
+  Coin,
+  Gathering,
+  Headphones,
+  Microphone,
+  NameCard,
+  Pen,
+  Photo,
+  Player,
+  Sheet,
+} from './objects';
 
 const arts = {
   coins: (
@@ -25,10 +36,17 @@ const arts = {
       <Pen x={168} y={54} scale={0.62} rotate={24} />
     </>
   ),
+  video: <Player x={100} y={53} scale={0.74} rotate={-6} />,
+  audio: <Microphone x={96} y={54} scale={0.56} rotate={22} />,
+  podcast: <Headphones x={100} y={50} scale={0.8} rotate={-8} />,
+  document: <Sheet x={100} y={62} scale={0.66} rotate={-7} />,
+  image: <Photo x={100} y={55} scale={0.74} rotate={7} />,
 } as const;
 
+export type DeskArt = keyof typeof arts;
+
 export interface DeskTileProps {
-  art: keyof typeof arts;
+  art: DeskArt;
   label: string;
   detail?: string;
   onPress: () => void;
@@ -54,7 +72,7 @@ export function DeskTile({ art, label, detail, onPress, disabled = false }: Desk
       })}
     >
       <TableSurface>
-        <Art art={art} />
+        <Art art={art} height={108} />
       </TableSurface>
       <View style={{ gap: spacing.xxs, padding: spacing.md }}>
         <ProText variant="bodyStrong">{label}</ProText>
@@ -68,12 +86,25 @@ export function DeskTile({ art, label, detail, onPress, disabled = false }: Desk
   );
 }
 
-function Art({ art }: Pick<DeskTileProps, 'art'>) {
+/** Vignette d'une ligne de liste. Décorative : le format est aussi écrit. Laisse la place au grand texte. */
+export function DeskThumb({ art }: Pick<DeskTileProps, 'art'>) {
+  const { fontScale } = useWindowDimensions();
+  if (fontScale > 1.3) return null;
+  return (
+    <View style={{ width: 96, overflow: 'hidden', borderRadius: radii.field }}>
+      <TableSurface>
+        <Art art={art} height={72} />
+      </TableSurface>
+    </View>
+  );
+}
+
+function Art({ art, height }: Pick<DeskTileProps, 'art'> & { height: number }) {
   const { colors } = useTheme();
   return (
     <View
       importantForAccessibility="no-hide-descendants"
-      style={{ height: 108, backgroundColor: colors.paper }}
+      style={{ height, backgroundColor: colors.paper }}
     >
       <Svg
         width="100%"

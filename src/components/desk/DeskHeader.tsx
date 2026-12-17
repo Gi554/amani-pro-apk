@@ -9,12 +9,14 @@ import { ProText } from '../text/ProText';
 import {
   Armchair,
   Calendar,
+  Clip,
   ClosedNotebook,
   Coin,
   Cup,
   Envelope,
   Gathering,
   Memo,
+  Headphones,
   NameCard,
   Phone,
   Receipt,
@@ -60,6 +62,13 @@ const objects = {
     <>
       <Memo x={46} y={70} scale={0.78} rotate={-14} light />
       <Memo x={84} y={58} scale={0.8} rotate={9} />
+    </>
+  ),
+  /** Ressources */
+  media: (
+    <>
+      <Clip x={44} y={44} scale={0.58} rotate={-12} />
+      <Headphones x={78} y={74} scale={0.66} rotate={14} />
     </>
   ),
   /** Groupes de parole */

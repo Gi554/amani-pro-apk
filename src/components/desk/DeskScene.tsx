@@ -14,13 +14,17 @@ import {
   Folder,
   Gathering,
   Glasses,
+  Headphones,
   Key,
   Magnifier,
   Memo,
+  Microphone,
   Notebook,
   Pen,
   Phone,
+  Photo,
   Plant,
+  Player,
   Receipt,
   Sheet,
   SideTable,
@@ -246,6 +250,23 @@ const scenes = {
       <Memo x={112} y={104} scale={1.12} rotate={-10} light />
       <Memo x={212} y={120} scale={1.2} rotate={5} />
       <Pen x={312} y={112} scale={0.96} rotate={26} />
+    </>
+  ),
+  /** Première ressource à partager. */
+  media: (
+    <>
+      <Player x={150} y={84} scale={0.92} rotate={-8} />
+      <Microphone x={320} y={92} scale={0.86} rotate={24} />
+      <Photo x={58} y={162} scale={0.84} rotate={-14} />
+      <Headphones x={216} y={176} scale={0.92} rotate={-6} />
+    </>
+  ),
+  /** Le micro est ouvert. */
+  recording: (
+    <>
+      <Sprig x={58} y={156} scale={0.9} rotate={-20} />
+      <Microphone x={208} y={132} scale={1.12} rotate={18} />
+      <Headphones x={352} y={196} scale={0.78} rotate={24} />
     </>
   ),
   /** Un montant à vérifier. */
