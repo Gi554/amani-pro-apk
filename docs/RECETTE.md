@@ -18,3 +18,13 @@ Prévoir deux téléphones et des comptes de test indépendants. Utiliser des id
 | Session | Changer de compte pendant une requête puis recevoir sa réponse tardive | Les données du compte précédent ne sont jamais réaffichées. |
 
 Consigner la version, le modèle, Android, le réseau et le résultat de chaque essai. Séparer les simulations des essais réels. Ces scénarios constituent le plan de recette et restent à exécuter.
+
+## Simulation croisée des ressources et notifications
+
+Avec les dépôts locaux `amani-apk` et `amani-pro-apk` côte à côte et Node 26, exécuter `node scripts/check-patient-pro.mjs` depuis le dépôt Pro. Le script lit les services Patient et Pro et utilise uniquement des réponses fictives en mémoire.
+
+- Deux auteurs et un patient parcourent des contenus de statuts différents. Les listes professionnelles sont filtrées par auteur, même sur plusieurs pages. Le patient ne doit pouvoir consulter aucun brouillon, y compris par son identifiant.
+- La simulation injecte aussi une liste incorrecte côté Patient pour indiquer si le client dépend entièrement du filtrage serveur. Si la sortie affiche `Patient trusts server filtering: true`, le client accepte un brouillon présent dans cette réponse incorrecte.
+- Deux destinataires reçoivent puis lisent des notifications distinctes. Aucun accusé de lecture ne doit modifier la boîte de l’autre compte.
+
+Avant d’autoriser la diffusion, contrôler avec des fichiers fictifs sur le serveur de test que les routes de liste et de détail ainsi que le téléchargement direct du fichier refusent les brouillons d’un autre auteur. Une liste filtrée ne suffit pas à garantir la confidentialité du fichier.
