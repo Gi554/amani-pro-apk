@@ -4,6 +4,7 @@ import {ConversationScreen,toChatError,type ChatFile} from '../screens/messages'
 import type {Chat,Upload} from '../api/proApi';
 import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
+import {AttachmentButton} from './AttachmentButton';
 import {VoicePlayer} from './VoicePlayer';
 import {session} from './proRuntime';
 
@@ -28,6 +29,7 @@ export function Conversation({id,chat,live,busy,reason,draft,file,change,send,re
     draft={draft} onChangeDraft={change} onSend={text=>void send(text).then(ok=>{if(ok)change('');})}
     file={file} onPickFile={pick} onRemoveFile={remove} onSendFile={sendFile}
     onOpenSettings={()=>void Linking.openSettings().catch(()=>warn('unavailable'))}
+    renderAttachment={message=>message.attachment&&<AttachmentButton id={message.id} kind={message.attachment} mine={message.mine}/>}
     renderVoice={message=><VoicePlayer id={message.id} mine={message.mine}/>}
     recorder={voice?{state:voice.state,limitMs:voice.limitMs,
       onStart:()=>void voice.start(),onFinish:()=>void voice.finish(),onCancel:()=>void voice.cancel(),
