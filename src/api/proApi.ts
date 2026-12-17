@@ -21,6 +21,8 @@ function checkChat(status:number,expected=200){
   if(status===429)throw Error('limited');
   if(status!==expected)throw Error(expected===201?'chat-check':'unavailable');
 }
+export type PendingAlert={id:number;time:number;escalated:boolean};
+export type AlertDesk={items:PendingAlert[];receipt?:'mine'|'other'|'unknown'};
 export type Link={id:number;user:number;pending:boolean;label:string};
 export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
@@ -170,6 +172,28 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         messages.push({id:row.id,mine:row.sender_id===user,body:content,time});
       }
       return {label,thread:fresh,messages:messages.sort((a,b)=>a.time-b.time)};
+    },
+    async alerts(access:string,s:AbortSignal):Promise<PendingAlert[]>{
+      const reply=await request('/api/pro/distress/pending/',s,undefined,access);
+      if(reply.status===401||reply.status===403)throw Error('denied');
+      if(reply.status!==200||!Array.isArray(reply.data.alerts))throw Error('unavailable');
+      const seen=new Set<number>();
+      return reply.data.alerts.map(row=>{
+        const time=instant(row?.created_at);
+        if(time===null||!Number.isSafeInteger(row?.id)||row.id<=0||seen.has(row.id)||typeof row.escalated!=='boolean')
+          throw Error('unavailable');
+        seen.add(row.id);
+        return {id:row.id,time,escalated:row.escalated};
+      }).sort((a,b)=>a.time-b.time);
+    },
+    async acknowledge(access:string,id:number,s:AbortSignal):Promise<'mine'|'other'|'unknown'>{
+      if(!Number.isSafeInteger(id)||id<=0)throw Error('denied');
+      const reply=await request('/api/pro/distress/'+id+'/acknowledge/',s,{},access);
+      if(reply.status===401||reply.status===403)throw Error('denied');
+      const {status,by_me,already_acknowledged}=reply.data;
+      if(reply.status!==200||status!=='ACKNOWLEDGED'||typeof already_acknowledged!=='boolean')return 'unknown';
+      if(by_me===true)return 'mine';
+      return by_me===false&&already_acknowledged?'other':'unknown';
     },
     async links(access:string,owner:number,page:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');

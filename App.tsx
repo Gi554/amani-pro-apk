@@ -5,6 +5,7 @@ import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,R
 import {ChatPanel} from './src/navigation/ChatPanel';
 import {LinksPanel} from './src/navigation/LinksPanel';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
+import {AlertDeskPanel,alertsEnabled} from './src/navigation/AlertDeskPanel';
 import {DayPanel} from './src/navigation/DayPanel';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -26,6 +27,7 @@ const errors:Record<string,string>={
   'chat-access':'Cette conversation est inaccessible. Rechargez la messagerie.',
   'chat-empty':'Écrivez un message.',
   'chat-check':'Envoi à vérifier. Consultez la conversation avant de réécrire ce message.',
+  'alert-refresh':'Alerte indisponible. Actualisez les demandes de prise en charge.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -245,6 +247,9 @@ export default function App(){
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
         {section==='home'&&<>
+        {alertsEnabled&&state.approved&&<AlertDeskPanel desk={state.alerts} busy={busy}
+          refresh={()=>void perform(session.openAlerts)}
+          accept={id=>{if(session.snapshot()===state)void perform(()=>session.acknowledgeAlert(id));}}/>}
         {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
         {state.approved&&<ChatPanel live={!!state.live} watch={session.watchChat} inbox={state.inbox} chat={state.chat} busy={busy}
           open={page=>void perform(()=>session.openInbox(page))}
