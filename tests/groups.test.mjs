@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProSession} from '../src/services/proSession.ts';
+import {createProApi} from '../src/api/proApi.ts';
+const base={bio:'Une présentation fictive suffisamment longue.',specialty:'Démo',country:'Bénin',languages:['fr'],years_of_experience:2};
+const profile={...base,id:8,user_id:2,role:'PROFESSIONAL',certifications:[],certification_status:'APPROVED'};
+async function setup(initial,...steps){
+  steps.unshift([200,initial]);
+  let stored=JSON.stringify({profileId:8,userId:2,role:initial.role,access:'test',refresh:'renew'});
+  const calls=[];
+  const api=createProApi(async(url,options)=>{
+    calls.push({path:url,...options});
+    const [status,data]=await steps.shift();
+    return Response.json(data,{status});
+  });
+  const session=createProSession(api,{read:async()=>stored,write:async s=>{stored=s;},clear:async()=>{stored=null;}},
+    async()=>true,()=>true);
+  await session.restore();
+  await session.unlock();
+  return {session,calls,stored:()=>stored};
+}
+
+
+
+
+const channel={created_by:2,type:'GROUP',participants:[{id:2,email:'private'}]};
+const group={id:3,conversation:channel,is_live:false,is_archived:false,capacity:1,title:'Demo',languages:'fr',schedule_label:'Lundi',updated_at:'2026-12-01T12:00:00Z'};
+const link={id:8,professional_id:8,patient:33,patient_user_id:4,status:'ACCEPTED',is_active:true};
+const joined={...group,conversation:{...channel,participants:[{id:2},{id:4,email:'private'}]}};
+async function opened(...steps){
+  const ctx=await setup(profile,[200,profile],[200,[group]],[200,[link]],[200,profile],...steps);
+  await ctx.session.openGroups();
+  return ctx;
+}
+test('adding requires an active link and sends the patient profile ID only',async()=>{
+  const {session,calls}=await opened([200,[group]],[200,[link]],[200,joined],[200,[joined]],[200,[link]]);
+  await session.openGroups({action:'add',id:3,user:4});
+  assert.deepEqual(JSON.parse(calls.find(c=>c.method==='POST').body),{patient_id:33});
+  assert.deepEqual(session.snapshot().groups.rows[0].members,[4]);
+  assert.doesNotMatch(JSON.stringify(session.snapshot()),/private/);
+});
+test('no action after reassignment or revocation',async()=>{
+  for(const [row,contacts] of [[group,[]],[{...group,conversation:{...channel,created_by:9}},[link]],[joined,[link]]]){
+    const {session,calls}=await opened([200,[row]],[200,contacts]);
+    await assert.rejects(session.openGroups({action:'add',id:3,user:4}),/group-check/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+test('no repeated start after lost response',async()=>{
+  const {session,calls}=await opened([200,[group]],[200,[link]],[503,{}]);
+  await assert.rejects(session.openGroups({action:'start',id:3}),/group-check/);
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});
+test('volunteer cannot create a professional group',async()=>{
+  const v={...profile,role:'VOLUNTEER'};
+  const {session,calls}=await setup(v,[200,v]);
+  await assert.rejects(session.openGroups(),/group-check/);
+  assert.equal(calls.length,2);
+});

@@ -16,6 +16,7 @@ import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
+import {GroupsPanel} from './src/navigation/GroupsPanel';
 import {EarningsPanel} from './src/navigation/EarningsPanel';
 import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -45,6 +46,8 @@ const errors:Record<string,string>={
   'draft-invalid':'Vérifiez le titre, le fichier ou le lien vidéo HTTPS.',
   'draft-conflict':'Ressource modifiée ou indisponible. Rechargez vos ressources.',
   'draft-check':'Enregistrement incertain. Vérifiez les brouillons avant de réessayer.',
+  'group-check':'Vérifiez la liste des groupes et leurs membres avant de réessayer.',
+  'group-input':'Indiquez un titre et une capacité entière positive.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -351,6 +354,9 @@ export default function App(){
             return sent;
           }}/>}
         </>}
+        {tab==='people'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
+          data={state.groups} open={()=>void perform(()=>session.openGroups())}
+          save={input=>{if(session.snapshot()===state)void perform(()=>session.openGroups(input),'Groupe mis à jour.');}}/>}
         {tab==='people'&&state.approved&&<LinksPanel links={state.links} busy={busy}
           open={page=>void perform(()=>session.openLinks(page))}
           decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
