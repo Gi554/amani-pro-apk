@@ -1,10 +1,11 @@
+import type {prepareRegistration} from './registration';
 import type {createProApi, Reply} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
-type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose}
+type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
   | {step:'verified'; identity:Identity; approved:boolean};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
@@ -24,6 +25,8 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   authenticate:()=>Promise<boolean>,foreground:()=>boolean){
   let state:State={step:'loading'};
   let email='';
+  let registering:Role|undefined;
+  let submitting=false;
   let request:AbortController|undefined;
   let clearing:Promise<void>|undefined;
   let saving=false;
@@ -55,12 +58,16 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   }
   function lock(){
     invalidate();
+    if(submitting)update({step:'code',purpose:'ACCOUNT_VERIFICATION',uncertain:true});
+    submitting=false;
     if(state.step==='verified'||(saving&&!clearing))update({step:'locked'});
   }
   async function logout(){
     if(clearing)return clearing;
     invalidate();
     email='';
+    registering=undefined;
+    submitting=false;
     clearing=serial(vault.clear);
     update({step:'locked'});
     try{await clearing;update({step:'login'});}
@@ -73,6 +80,39 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       const saved=await serial(vault.read);
       current(s);
       update({step:saved===null?'login':'locked'});
+    });
+  }
+  function register(input:ReturnType<typeof prepareRegistration>){
+    return run(async s=>{
+      if(state.step!=='login')throw Error('denied');
+      email=input.email;
+      registering=input.role;
+      submitting=true;
+      let response:Reply;
+      try{
+        response=await api.register(input.role,input.form,s);
+      }catch{
+        current(s);
+        update({step:'code',purpose:'ACCOUNT_VERIFICATION',uncertain:true});
+        return;
+      }finally{if(!s.aborted)submitting=false;}
+      current(s);
+      const {status,data}=response;
+      if([400,403,409,413,415,429].includes(status)){
+        registering=undefined;
+        email='';
+        if(status===429)throw Error('limited');
+        if(status===403)throw Error('denied');
+        if(status===413||status===415||data.certification_document)throw Error('document');
+        if(data.phone_number)throw Error('phone');
+        if(data.email)throw Error('existing');
+        throw Error('registration');
+      }
+      if(status!==201||typeof data.email!=='string'||data.email.trim().toLowerCase()!==email){
+        update({step:'code',purpose:'ACCOUNT_VERIFICATION',uncertain:true});
+        return;
+      }
+      update({step:'code',purpose:'ACCOUNT_VERIFICATION'});
     });
   }
   function forgot(address:string){
@@ -108,6 +148,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       if(state.step!=='login')throw Error('denied');
       const normalized=address.trim().toLowerCase();
       if(!normalized||!password)throw Error('credentials');
+      registering=undefined;
       const reply=await api.login(normalized,password,s);
       current(s);
       const activation=reply.status===403&&reply.data.verification_required===true;
@@ -146,6 +187,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     checkStatus(profile,'denied');
     const data=profile.data;
     const account=identity(data.user_id,data.id,data.role);
+    if(!expected&&registering&&account.role!==registering)throw Error('denied');
     if(expected ? (account.userId!==expected.userId||account.profileId!==expected.profileId||account.role!==expected.role)
       : (typeof data.email!=='string'||data.email.trim().toLowerCase()!==email))throw Error('denied');
     await serial(async()=>{
@@ -156,6 +198,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
     current(s);
     email='';
+    registering=undefined;
     update({step:'verified',identity:account,approved:data.certification_status==='APPROVED'});
   }
   function verify(input:string){
@@ -198,6 +241,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

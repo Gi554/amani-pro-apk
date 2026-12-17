@@ -1,9 +1,21 @@
+import {RegistrationForm} from './src/navigation/RegistrationForm';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {AppState, Button, ScrollView, StatusBar, StyleSheet, Text, TextInput, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
 const errors:Record<string,string>={
+  phone:'Vérifiez le numéro et son indicatif, de 9 à 15 chiffres.',
+  name:'Indiquez entre 2 et 150 caractères pour chaque nom et prénom.',
+  gender:'Sélectionnez une valeur pour le genre.',
+  location:'Complétez le pays, le fuseau horaire et au moins une langue.',
+  bio:'Écrivez au moins 30 caractères de présentation.',
+  experience:'Précisez votre spécialité et au moins un an d’expérience.',
+  commitment:'Indiquez vos disponibilités et une motivation de 30 caractères minimum.',
+  'required-document':'Ajoutez un justificatif pour cette inscription.',
+  document:'Choisissez un document valide de 10 Mo maximum.',
+  existing:'Vérifiez votre adresse. Si vous avez déjà un compte, essayez de vous connecter.',
+  registration:'Vérifiez les informations du dossier avant de recommencer.',
   email:'Saisissez votre adresse e-mail.',
   'reset-code':'Code invalide ou expiré. Vérifiez le code ou demandez-en un nouveau depuis la connexion.',
   password:'Choisissez au moins huit caractères, sans espace au début ni à la fin.',
@@ -21,6 +33,7 @@ const errors:Record<string,string>={
 // Temporary integration surface while the dedicated screens are being designed.
 export default function App(){
   const state=useSyncExternalStore(session.subscribe,session.snapshot);
+  const [registering,setRegistering]=useState(false);
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
   const [confirmation,setConfirmation]=useState('');
@@ -63,6 +76,7 @@ export default function App(){
   },[]);
   function logout(){
     setPassword('');setConfirmation('');setCode('');setEmail('');
+    setRegistering(false);
     void perform(session.logout,'',errors.storage);
   }
   const button=(title:string,onPress:()=>void)=>
@@ -70,7 +84,10 @@ export default function App(){
 
   return <SafeAreaProvider><SafeAreaView style={styles.page}>
     <StatusBar barStyle="dark-content"/>
-    {visible&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} notice={notice}
+      back={()=>{setRegistering(false);setNotice('');}}
+      submit={prepare=>void perform(async()=>{await session.register(prepare());setRegistering(false);})}/>}
+    {visible&&!(registering&&state.step==='login')&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
       {state.step==='loading'&&!busy&&button('Réessayer',()=>void perform(session.restore))}
@@ -89,6 +106,7 @@ export default function App(){
           setPassword('');
           void perform(()=>session.forgot(email).then(()=>setEmail('')));
         })}
+        {button('Créer un compte',()=>{setNotice('');setPassword('');setEmail('');setRegistering(true);})}
       </>}
       {state.step==='recovery'&&<>
         <Text style={styles.title}>Nouveau mot de passe</Text>
@@ -107,6 +125,7 @@ export default function App(){
       </>}
       {state.step==='code'&&<>
         <Text style={styles.title}>{state.purpose==='LOGIN_2FA'?'Confirmer la connexion':'Activer mon compte'}</Text>
+        {state.uncertain&&<Text style={styles.text}>Envoi non confirmé. Vérifiez vos e-mails avant de déposer un autre dossier. Si aucun code n’arrive, essayez de vous connecter.</Text>}
         <Text style={styles.text}>Saisissez les six chiffres reçus par e-mail.</Text>
         <TextInput style={styles.input} accessibilityLabel="Code à six chiffres" keyboardType="number-pad"
           secureTextEntry maxLength={6} editable={!busy} value={code} onChangeText={setCode}/>

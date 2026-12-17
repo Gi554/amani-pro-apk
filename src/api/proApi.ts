@@ -3,21 +3,22 @@ type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
 export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
-  async function request(path: string, signal: AbortSignal, body?: Payload, access?: string): Promise<Reply> {
+  async function request(path: string, signal: AbortSignal, body?: Payload|FormData, access?: string): Promise<Reply> {
     if (!path.startsWith('/api/') || path.includes('\\') || new URL(path, origin).origin !== origin ||
         !new URL(path, origin).pathname.startsWith('/api/')) throw Error('invalid-path');
     if (signal.aborted) throw Error('cancelled');
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal.addEventListener('abort', cancel);
-    const timer = setTimeout(cancel, timeout);
+    const multipart=body instanceof FormData;
+    const timer = setTimeout(cancel, multipart?Math.max(timeout,90000):timeout);
     try {
       const headers: Record<string,string> = {Accept:'application/json'};
-      if (body) headers['Content-Type']='application/json';
+      if (body&&!multipart) headers['Content-Type']='application/json';
       if (access) headers.Authorization='Bearer '+access;
       const response = await send(origin+path, {
         method: body ? 'POST' : 'GET', headers, signal:controller.signal,
-        body: body ? JSON.stringify(body) : undefined, credentials:'omit', redirect:'error'
+        body: multipart ? body : body ? JSON.stringify(body) : undefined, credentials:'omit', redirect:'error'
       });
       const text = await response.text();
       if (controller.signal.aborted) throw Error();
@@ -35,6 +36,8 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    register: (role:'PROFESSIONAL'|'VOLUNTEER',body:FormData,s:AbortSignal) =>
+      request(role==='VOLUNTEER'?'/api/volunteer/register/':'/api/pro/register/',s,body),
     forgot: (email:string,s:AbortSignal) => request('/api/forgot-password/',s,{email}),
     reset: (email:string,code:string,newPassword:string,s:AbortSignal) =>
       request('/api/reset-password/',s,{email,code,new_password:newPassword}),
