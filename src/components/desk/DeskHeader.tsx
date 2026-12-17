@@ -13,6 +13,7 @@ import {
   Coin,
   Cup,
   Envelope,
+  Gathering,
   Phone,
   Receipt,
 } from './objects';
@@ -39,6 +40,8 @@ const objects = {
   receipt: <Receipt x={62} y={82} scale={0.78} rotate={-10} />,
   /** Une demande à écrire */
   notebook: <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />,
+  /** Groupes de parole */
+  gathering: <Gathering x={62} y={62} scale={0.62} />,
   /** Retraits */
   phone: <Phone face="call" x={58} y={78} scale={0.8} rotate={-12} />,
 } as const;

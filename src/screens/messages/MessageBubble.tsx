@@ -6,16 +6,18 @@ import { radii, spacing, useTheme } from '../../theme';
 export interface MessageBubbleProps {
   mine: boolean;
   time: string;
+  /** Pseudonyme, dans un groupe. */
+  author?: string;
   /** Texte du message, ou un lecteur vocal. */
   children: ReactNode;
 }
 
 /** Le côté et un coin droit disent qui parle, pas seulement la couleur. */
-export function MessageBubble({ mine, time, children }: MessageBubbleProps) {
+export function MessageBubble({ mine, time, author, children }: MessageBubbleProps) {
   const { colors } = useTheme();
   const text = typeof children === 'string';
   const tone = mine ? 'onAction' : 'ink';
-  const who = mine ? 'Vous' : 'Reçu';
+  const who = mine ? 'Vous' : (author ?? 'Reçu');
   return (
     <View
       accessible={text}
@@ -32,6 +34,11 @@ export function MessageBubble({ mine, time, children }: MessageBubbleProps) {
         backgroundColor: mine ? colors.action : colors.surface,
       }}
     >
+      {author && !mine ? (
+        <ProText variant="captionStrong" color={tone}>
+          {author}
+        </ProText>
+      ) : null}
       {text ? <ProText color={tone}>{children}</ProText> : children}
       <ProText
         variant="caption"
