@@ -12,7 +12,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 // Exercise the real route callbacks with in-memory hooks and no native or network access.
 function app(overrides={},alertsEnabled=false,payoutTestEnabled=false){
   let cursor=0;
-  const state={step:'verified',approved:true,identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
+  const state={step:'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={};
   const session={snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
@@ -44,7 +44,7 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false){
 test('income, claim form, list and back preserve pagination and keep payouts disabled',async()=>{
   const screen=app();
   screen('Workspace').onSelect('space');
-  screen('Mes revenus').onPress();await tick();
+  screen('SpaceScreen').onOpen('earnings');await tick();
   assert.equal(screen('EarningsScreen').onWithdraw,undefined);
   screen('EarningsScreen').onOpenPage(2);await tick();
   const row={id:12,currency:'XOF',purpose:'Test',gross:'5000'};
@@ -57,7 +57,7 @@ test('income, claim form, list and back preserve pagination and keep payouts dis
   assert.equal(screen('ClaimsScreen').claims.page,3);
   screen('ClaimsScreen').onBack();
   assert.equal(screen('Workspace').current,'space');
-  screen('Mes revenus').onPress();await tick();
+  screen('SpaceScreen').onOpen('earnings');await tick();
   screen('EarningsScreen').onClaim(row);
   screen('ClaimForm').submit({operation:12});await tick();
   assert.equal(screen('Workspace').current,'space');
@@ -66,7 +66,7 @@ test('income, claim form, list and back preserve pagination and keep payouts dis
 test('the alert entry stays hidden by default and reading a detail never accepts it',async()=>{
   const hidden=app();
   hidden('Workspace').onSelect('space');
-  assert.equal(hidden('Alertes attribuées',false),undefined);
+  assert.ok(!hidden('SpaceScreen').pages.includes('alerts'));
   const calls=[];
   const screen=app({
     openAlerts(){this.snapshot().alerts={checkedAt:50,items:[{id:7,time:22,escalated:false}]};},
@@ -76,7 +76,7 @@ test('the alert entry stays hidden by default and reading a detail never accepts
     },
   },true);
   screen('Workspace').onSelect('space');
-  screen('Alertes attribuées').onPress();await tick();
+  screen('SpaceScreen').onOpen('alerts');await tick();
   assert.equal(screen('AlertsScreen').checkedAt,50);
   screen('AlertsScreen').onOpen(7);
   assert.deepEqual(calls,[]);
@@ -95,7 +95,7 @@ test('test payouts require review and an uncertain request opens the history wit
     openWithdrawals(page){this.snapshot().withdrawals={rows:[],page};},
   },false,true);
   screen('Workspace').onSelect('space');
-  screen('Mes revenus').onPress();await tick();
+  screen('SpaceScreen').onOpen('earnings');await tick();
   screen('EarningsScreen').onWithdraw();
   assert.equal(screen('WithdrawScreen').available,'2500');
   assert.equal(sent,0);
@@ -121,7 +121,7 @@ test('group routes preserve uncertain drafts, reload without sending, and clear 
     },
   });
   screen('Workspace').onSelect('space');
-  screen('Mes groupes de parole').onPress();await tick();
+  screen('SpaceScreen').onOpen('groups');await tick();
   screen('GroupsScreen').onCreate();
   screen('NewGroupScreen').onBack();await tick();
   screen('GroupsScreen').onOpen(3);
@@ -138,4 +138,22 @@ test('group routes preserve uncertain drafts, reload without sending, and clear 
   screen('GroupScreen').onBack();await tick();
   screen('GroupsScreen').onBack();
   assert.equal(screen('Workspace').current,'space');
+});
+test('space loads resources and notices separately and rejects disabled routes',async()=>{
+  const calls=[];
+  const screen=app({openLibrary:async()=>{calls.push('library')},openNotices:async()=>{calls.push('notices')}});
+  screen('Workspace').onSelect('space');
+  const menu=screen('SpaceScreen');
+  for(const page of ['withdrawals','alerts','profile']){
+    assert.ok(!menu.pages.includes(page));
+    menu.onOpen(page);
+  }
+  menu.onOpen('resources');await tick();
+  assert.ok(screen('ResourcePanel'));
+  assert.equal(screen('NoticesPanel',false),undefined);
+  screen('Retour à mon espace').onPress();
+  screen('SpaceScreen').onOpen('notices');await tick();
+  assert.ok(screen('NoticesPanel'));
+  assert.equal(screen('ResourcePanel',false),undefined);
+  assert.deepEqual(calls,['library','notices']);
 });

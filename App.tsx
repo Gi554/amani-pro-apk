@@ -19,6 +19,7 @@ import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type AgendaDone,type AgendaEntry} from './src/screens/agenda';
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesPanel} from './src/navigation/NoticesPanel';
+import {SpaceScreen,type SpacePage} from './src/screens/space';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
 import {payoutTestEnabled} from './src/api/proApi';
@@ -118,6 +119,7 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
+  const [panel,setPanel]=useState<'profile'|'pricing'|'resources'|'notices'>();
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
@@ -137,7 +139,7 @@ export default function App(){
   const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);}
+    if(state.step!=='verified'||!state.approved){setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -152,7 +154,7 @@ export default function App(){
     if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
-        if(section==='home')select('day');
+        if(section==='home')select(tab==='space'&&panel?'space':'day');
         else if(section==='profile')navigate('application');
         else if(state.approved){navigate('home');select('day');}
         else return false;
@@ -160,7 +162,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,editor,person,thread,finance,desk,groupsRoute]);
+  },[state,section,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -289,14 +291,41 @@ export default function App(){
       else offerCall(undefined);
     }).finally(()=>{responding.current=false;answer(undefined);});
   }
+  function space(){
+    if(state.step!=='verified'||!state.approved)return null;
+    const pages:SpacePage[]=['earnings','resources','pricing','claims','notices','application'];
+    if(state.presentation)pages.push('profile');
+    if(state.identity.role==='PROFESSIONAL')pages.push('groups');
+    if(payoutTestEnabled)pages.push('withdrawals');
+    if(alertsEnabled)pages.push('alerts');
+    function open(page:SpacePage){
+      if(busy||room||!pages.includes(page)||session.snapshot()!==state)return;
+      setNotice('');setReasonCode('');
+      switch(page){
+        case 'application':return navigate('application');
+        case 'earnings':case 'claims':return showFinance(page);
+        case 'withdrawals':return showFinance('history');
+        case 'groups':return listGroups();
+        case 'alerts':return showAlerts();
+        case 'notices':return notifications();
+        case 'resources':setPanel(page);void perform(session.openLibrary);return;
+        default:setPanel(page);
+      }
+    }
+    return <>
+      {!!state.claimReceipt&&<Text accessibilityRole="alert">Réclamation enregistrée · {state.claimReceipt}</Text>}
+      <SpaceScreen role={state.identity.role} pages={pages} newNotice={newNotice}
+        testOnly busy={busy} onOpen={open} onSignOut={logout}/>
+    </>;
+  }
   function notifications(page=1,read?:number){
     if(busy||room)return;
-    setTab('space');
+    setPanel('notices');setTab('space');
     void perform(async()=>{await session.openNotices(page,read);signal(false);});
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -633,8 +662,8 @@ export default function App(){
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
-      {newNotice&&section==='home'&&button('Nouvelle notification · consulter',()=>notifications())}
-      {section==='home'&&tab==='day'?<DayScreen role={state.identity.role} day={state.day}
+      {newNotice&&tab!=='space'&&section==='home'&&button('Nouvelle notification · consulter',()=>notifications())}
+      {section==='home'&&tab==='space'&&!panel?space():section==='home'&&tab==='day'?<DayScreen role={state.identity.role} day={state.day}
         refreshing={busy} error={reasonCode?toDayError(reasonCode):undefined}
         onOpenAlerts={()=>notifications()} onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
         onOpenRequests={()=>select('people')} onOpenSlots={()=>select('agenda','slots')}/>:
@@ -660,19 +689,15 @@ export default function App(){
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
-        {(section==='profile'||tab==='space')&&button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
-        {section==='home'&&<>
-        {alertsEnabled&&tab==='space'&&state.approved&&button('Alertes attribuées',showAlerts)}
-        {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&button('Mes groupes de parole',listGroups)}
-        </>}
-        {(tab==='space'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
+        {section==='profile'?button('Retour au dossier',()=>navigate('application')):button('Retour à mon espace',()=>select('space'))}
+        {(panel==='profile'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}
           submit={(base,next,done)=>void perform(async()=>{
             await session.savePresentation(base,next);
             done();
           },'Présentation enregistrée.')}/>}
-        {tab==='space'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
-        {tab==='space'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
+        {panel==='notices'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
+        {panel==='resources'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
           archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
           unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
           file={resourceFile?.owner===owner?resourceFile.file:undefined}
@@ -683,16 +708,11 @@ export default function App(){
             await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
             return saved;
           }}/>}
-        {tab==='space'&&section==='home'&&state.approved&&<>
-          {!!state.claimReceipt&&<Text accessibilityRole="alert">Réclamation enregistrée · {state.claimReceipt}</Text>}
-          {button('Mes revenus',()=>showFinance('earnings'))}
-          {button('Mes réclamations',()=>showFinance('claims'))}
-        </>}
-        {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
+        {panel==='pricing'&&section==='home'&&state.approved&&(state.pricing?
           <PricingPanel key={JSON.stringify(state.pricing)} data={state.pricing} volunteer={state.identity.role==='VOLUNTEER'}
             busy={busy} submit={input=>{if(session.snapshot()===state)void perform(()=>session.savePrice(state.pricing!,input),'Conditions enregistrées.');}}/>:
           button('Recharger les tarifs',()=>void perform(session.refresh)))}
-        {tab==='space'&&button('Se déconnecter',logout)}
+
       </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
     </ScrollView></SafeAreaView>}
