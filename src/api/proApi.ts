@@ -2,6 +2,25 @@ const origin = 'https://api-test.amanibj.com';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
+export type Thread={id:string;peer:number;unread:number|null};
+export type Inbox={threads:Thread[];page:number;more:boolean};
+export type Chat={label:string;thread:Thread;messages:{id:string;mine:boolean;body:string;time:number}[]};
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+function privateThread(row:Payload,user:number):Thread|null{
+  const people=row?.participants;
+  if(row?.type!=='PRIVATE'||!uuid(row.id)||row.deleted_at||!Array.isArray(people)||people.length!==2||
+    !people.some(person=>person?.id===user))return null;
+  const peer=people.find(person=>person?.id!==user)?.id;
+  if(!Number.isSafeInteger(peer)||peer<=0)return null;
+  const unread=row.unread_count;
+  return {id:row.id,peer,unread:typeof unread==='number'&&Number.isSafeInteger(unread)&&unread>=0?unread:null};
+}
+function checkChat(status:number,expected=200){
+  if(status===401)throw Error('denied');
+  if(status===403||status===404)throw Error('chat-access');
+  if(status===429)throw Error('limited');
+  if(status!==expected)throw Error(expected===201?'chat-check':'unavailable');
+}
 export type Link={id:number;user:number;pending:boolean;label:string};
 export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
@@ -76,7 +95,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -88,6 +107,47 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    async inbox(access:string,user:number,page:number,s:AbortSignal):Promise<Inbox>{
+      if(!Number.isSafeInteger(page)||page<=0)throw Error('unavailable');
+      const reply=await request('/api/messaging/conversations/?page='+page,s,undefined,access);
+      checkChat(reply.status);
+      if(!Array.isArray(reply.data.results))throw Error('unavailable');
+      const threads:Thread[]=[];
+      for(const row of reply.data.results){
+        const thread=privateThread(row,user);
+        if(thread)threads.push(thread);
+      }
+      return {threads,page,more:!!reply.data.next};
+    },
+    async chat(access:string,user:number,thread:Thread,label:string,s:AbortSignal,body?:string):Promise<Chat>{
+      const path='/api/messaging/conversations/'+thread.id+'/';
+      const current=await request(path,s,undefined,access);
+      checkChat(current.status);
+      const fresh=privateThread(current.data,user);
+      if(fresh?.id!==thread.id||fresh.peer!==thread.peer)throw Error('chat-access');
+      if(body!==undefined){
+        const text=body.trim();
+        if(!text)throw Error('chat-empty');
+        const sent=await request('/api/messaging/messages/',s,{conversation:thread.id,type:'TEXT',content:text},access)
+          .catch(()=>{throw Error('chat-check');});
+        checkChat(sent.status,201);
+        if(!uuid(sent.data.id)||sent.data.conversation!==thread.id||sent.data.sender_id!==user||
+           sent.data.type!=='TEXT'||sent.data.content!==text)throw Error('chat-check');
+      }
+      const reply=await request(path+'messages/',s,undefined,access)
+        .catch(()=>{throw Error(body===undefined?'offline':'chat-check');});
+      if(body!==undefined&&reply.status!==200)throw Error('chat-check');
+      checkChat(reply.status);
+      if(!Array.isArray(reply.data.results))throw Error(body===undefined?'unavailable':'chat-check');
+      const messages:Chat['messages']=[];
+      for(const row of reply.data.results){
+        const time=instant(row?.created_at);
+        if(!uuid(row?.id)||time===null||row.conversation!==thread.id||![user,thread.peer].includes(row.sender_id))continue;
+        const content=row.type==='TEXT'&&typeof row.content==='string'?row.content:'Contenu multimédia';
+        messages.push({id:row.id,mine:row.sender_id===user,body:content,time});
+      }
+      return {label,thread:fresh,messages:messages.sort((a,b)=>a.time-b.time)};
+    },
     async links(access:string,owner:number,page:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
       const reply=await request('/api/connections/?is_active=true&page='+page,s,undefined,access);

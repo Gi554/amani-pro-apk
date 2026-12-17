@@ -2,6 +2,7 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
+import {ChatPanel} from './src/navigation/ChatPanel';
 import {LinksPanel} from './src/navigation/LinksPanel';
 import {DayPanel} from './src/navigation/DayPanel';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
@@ -21,6 +22,9 @@ const errors:Record<string,string>={
   interval:'Vérifiez le début et la fin du créneau.',
   'link-check':'Décision à vérifier. Rechargez les demandes avant de réessayer.',
   'link-changed':'Cette demande a changé. Actualisez la liste.',
+  'chat-access':'Cette conversation est inaccessible. Rechargez la messagerie.',
+  'chat-empty':'Écrivez un message.',
+  'chat-check':'Envoi à vérifier. Consultez la conversation avant de réécrire ce message.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -194,6 +198,9 @@ export default function App(){
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
+        {state.approved&&<ChatPanel inbox={state.inbox} chat={state.chat} busy={busy}
+          open={page=>void perform(()=>session.openInbox(page))}
+          read={(id,text,done)=>void perform(async()=>{await session.openChat(id,text);done?.();})}/>}
         {state.approved&&<LinksPanel links={state.links} busy={busy}
           open={page=>void perform(()=>session.openLinks(page))}
           decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
