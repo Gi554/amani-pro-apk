@@ -97,6 +97,14 @@ const scenes = {
       <Sprig x={396} y={226} scale={0.7} rotate={30} />
     </>
   ),
+  /** Le téléphone posé : une séance à distance. */
+  call: (
+    <>
+      <Glasses x={84} y={176} scale={0.9} rotate={-14} />
+      <Phone x={206} y={134} scale={1.08} rotate={-8} face="call" />
+      <Cup x={338} y={160} scale={0.85} rotate={24} />
+    </>
+  ),
   /** Une feuille sans sceau. */
   returned: (
     <>
