@@ -14,13 +14,13 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   let cursor=0;
   const state={step:'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={},effects=[];
-  if(life){life.state=state;state.presentation=life.presentation;}
+  if(life){life.state=state;state.presentation=life.presentation;state.pricing=life.pricing;if(life.role)state.identity.role=life.role;}
   const session={watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
@@ -216,4 +216,27 @@ test('profile returns to its source and forwards a conflict without discarding e
   assert.equal(screen('ProfileScreen').heading,'Mon dossier');
   screen('ProfileScreen').onBack();
   assert.ok(screen('ApplicationScreen'));
+});
+test('pricing forwards the displayed base for both roles and reloads without a second save',async()=>{
+  for(const role of ['PROFESSIONAL','VOLUNTEER']){
+    const pricing={currency:'XOF',normal:'5000.00',current:'5000.00',promo:null,until:null,enabled:false,active:false,chat:'FREE'};
+    const life={role,pricing};
+    const calls=[];
+    const screen=app({savePrice:async(base,change)=>{calls.push({base,change});throw Error('conflict')},
+      refresh:async()=>{life.state.pricing={...pricing}}},false,false,life);
+    screen('Workspace');await tick();
+    screen('Workspace').onSelect('space');
+    screen('SpaceScreen').onOpen('pricing');
+    const editor=screen('PricingScreen');
+    assert.equal(editor.pricing,pricing);
+    assert.equal(editor.role,role);
+    const change=role==='VOLUNTEER'?{chat:'FREEMIUM'}:{normal:'6500.00'};
+    editor.onSave(pricing,change);await tick();
+    assert.equal(screen('PricingScreen').error,'conflict');
+    screen('PricingScreen').onReload();await tick();
+    assert.notEqual(screen('PricingScreen').pricing,pricing);
+    assert.deepEqual(calls,[{base:pricing,change}]);
+    screen('PricingScreen').onBack();
+    assert.ok(screen('SpaceScreen'));
+  }
 });
