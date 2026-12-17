@@ -4,6 +4,7 @@ import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,R
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
 import {ChatPanel} from './src/navigation/ChatPanel';
 import {LinksPanel} from './src/navigation/LinksPanel';
+import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
 import {DayPanel} from './src/navigation/DayPanel';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -11,7 +12,7 @@ import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
 import {RegistrationForm} from './src/navigation/RegistrationForm';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
-import {AppState, Button, ScrollView, StatusBar, StyleSheet, Text, TextInput, View} from 'react-native';
+import {AppState, BackHandler, Button, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
@@ -79,27 +80,45 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
-  const [draft,setDraft]=useState<{owner:string;file:File;title:string}>();
+  const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
+  const [received,confirmReceipt]=useState(false);
+  const [sending,setSending]=useState(false);
+  const [draft,setDraft]=useState<{owner:string;file:File}>();
+  function navigate(next:typeof section){
+    setReasonCode('');setNotice('');confirmReceipt(false);
+    show(next);
+  }
+  const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
+  useEffect(()=>{
+    if(state.step!=='verified'||section==='home'||section==='documents')return;
+    const back=BackHandler.addEventListener('hardwareBackPress',()=>{
+      if(!busy)navigate(section==='profile'?'application':'home');
+      return true;
+    });
+    return ()=>back.remove();
+  },[state.step,section,busy]);
   const picker=useRef(0);
   const owner=state.step==='verified'?JSON.stringify(state.identity):'';
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'&&state.step!=='locked'){
+      show('home');confirmReceipt(false);
       picker.current++;
       setDraft(undefined);
     }
   },[state.step]);
   async function pickDocument(){
     const attempt=++picker.current;
+    setReasonCode('');confirmReceipt(false);
     setNotice('');
     setDraft(undefined);
     try{
       const result=await File.pickFileAsync({mimeTypes:evidenceTypes});
       if(result.canceled||picker.current!==attempt)return;
       evidencePart(result.result);
-      setDraft({owner,file:result.result,title:''});
+      setDraft({owner,file:result.result});
     }catch{
-      if(picker.current===attempt)setNotice(errors.document!);
+      if(picker.current===attempt)setReasonCode('document');
     }
   }
 
@@ -149,11 +168,11 @@ export default function App(){
   const opened=useRef(false);
   useEffect(()=>{
     if(state.step!=='verified'||!state.approved){opened.current=false;return;}
-    if(!busy&&!opened.current&&visible){
+    if(!busy&&!opened.current&&visible&&section==='home'){
       opened.current=true;
       void perform(session.openDay);
     }
-  },[state,busy,visible]);
+  },[state,busy,visible,section]);
   function auth(){
     if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
     if(state.step==='clear-failed')return <SignOutFailedScreen retrying={busy} onRetry={logout}/>;
@@ -192,13 +211,40 @@ export default function App(){
     {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} reason={reasonCode}
       back={()=>{setRegistering(false);setNotice('');setAuthError(undefined);}}
       submit={prepare=>void perform(async()=>{await session.register(prepare());setRegistering(false);})}/>}
-    {state.step==='verified'&&<SafeAreaView style={styles.page}>
+    {visible&&state.step==='verified'&&!workspace&&(
+      section==='documents'?<DocumentsScreen testOnly documents={state.application.documents}
+        picked={draft?.owner===owner?{name:draft.file.name,size:draft.file.size,type:draft.file.type}:undefined}
+        error={reasonCode?toApplicationError(reasonCode):undefined}
+        submitting={busy&&sending} refreshing={busy&&!sending} received={received}
+        onRefresh={()=>{confirmReceipt(false);void perform(session.refresh);}}
+        onBack={()=>{picker.current++;setDraft(undefined);navigate('application');}}
+        onRemove={()=>{picker.current++;setDraft(undefined);setReasonCode('');}}
+        onPick={()=>void pickDocument()}
+        onSubmit={title=>{
+          if(!draft||draft.owner!==owner||busy)return;
+          setSending(true);confirmReceipt(false);
+          void perform(async()=>{
+            await session.addDocument(title,evidencePart(draft.file));
+            setDraft(undefined);confirmReceipt(true);
+          }).finally(()=>setSending(false));
+        }}/>:
+      <ApplicationScreen role={state.identity.role} status={state.application.status}
+        documents={state.application.documents} refreshing={busy}
+        error={reasonCode?toApplicationError(reasonCode):undefined}
+        onRefresh={()=>void perform(session.refresh)} onSignOut={logout}
+        onOpenWorkspace={state.approved?()=>navigate('home'):undefined}
+        onOpenProfile={state.presentation?()=>navigate('profile'):undefined}
+        onOpenDocuments={()=>navigate('documents')}/>
+    )}
+    {workspace&&<SafeAreaView style={styles.page}>
     <StatusBar barStyle="dark-content"/>
     {visible&&state.step==='verified'&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
+        {button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
+        {section==='home'&&<>
         {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
         {state.approved&&<ChatPanel inbox={state.inbox} chat={state.chat} busy={busy}
           open={page=>void perform(()=>session.openInbox(page))}
@@ -211,39 +257,13 @@ export default function App(){
           act={change=>{if(session.snapshot()===state)void perform(()=>session.changeMeeting(change),'Rendez-vous mis à jour.');}}
           save={change=>{if(session.snapshot()===state)void perform(()=>session.changeSlot(change),'Créneau mis à jour.');}}
           open={(kind,page)=>void perform(()=>session.openAgenda(kind,page))}/>}
+        </>}
         {state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}
           submit={(base,next,done)=>void perform(async()=>{
             await session.savePresentation(base,next);
             done();
           },'Présentation enregistrée.')}/>}
-        <Text style={styles.text} accessibilityLiveRegion="polite">{{
-          approved:'Votre dossier est validé.',
-          pending:'Votre dossier est en attente de validation.',
-          interview:'Étape suivante, l’entretien. Consultez votre messagerie pour les modalités.',
-          rejected:'Votre dossier a été refusé. Aucun motif n’est disponible dans l’application.',
-          unknown:'Le statut du dossier est indisponible. Réessayez dans un instant.',
-        }[state.application.status]}</Text>
-        <Text accessibilityRole="header" style={styles.title}>Justificatifs reçus</Text>
-        {state.application.documents===null?<Text style={styles.text}>Liste indisponible.</Text>:
-          state.application.documents.length===0?<Text style={styles.text}>Aucun justificatif enregistré.</Text>:
-          state.application.documents.map(item=><Text style={styles.text} key={item.id}>{item.title}</Text>)}
-        {button('Actualiser le dossier',()=>void perform(session.refresh))}
-        {state.application.documents!==null&&<>
-          <Text style={styles.text}>Version de test. Utilisez uniquement des pièces fictives, de 10 Mo maximum.</Text>
-          {draft&&draft.owner===owner?<>
-            <Text style={styles.text}>{draft.file.name}</Text>
-            <TextInput accessibilityLabel="Intitulé du justificatif" placeholder="Intitulé du justificatif"
-              style={styles.input} editable={!busy} value={draft.title} maxLength={100}
-              onChangeText={title=>setDraft({...draft,title})}/>
-            {button('Envoyer ce justificatif',()=>void perform(async()=>{
-              const file=evidencePart(draft.file);
-              await session.addDocument(draft.title,file);
-              setDraft(undefined);
-            },'Justificatif reçu.'))}
-            {button('Annuler le dépôt',()=>{setDraft(undefined);setNotice('');})}
-          </>:button('Ajouter un justificatif',()=>void pickDocument())}
-        </>}
         {button('Se déconnecter',logout)}
       </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
