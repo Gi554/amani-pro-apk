@@ -4,6 +4,10 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
 const errors:Record<string,string>={
+  email:'Saisissez votre adresse e-mail.',
+  'reset-code':'Code invalide ou expiré. Vérifiez le code ou demandez-en un nouveau depuis la connexion.',
+  password:'Choisissez au moins huit caractères, sans espace au début ni à la fin.',
+  mismatch:'Les deux mots de passe ne correspondent pas.',
   credentials:'Vérifiez votre adresse et votre mot de passe.',
   code:'Code incorrect ou expiré. Vérifiez le code ou recommencez la connexion.',
   denied:'Accès professionnel refusé. Vérifiez votre compte.',
@@ -19,6 +23,7 @@ export default function App(){
   const state=useSyncExternalStore(session.subscribe,session.snapshot);
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
+  const [confirmation,setConfirmation]=useState('');
   const [code,setCode]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
@@ -47,7 +52,7 @@ export default function App(){
       if(!active){
         sequence.current++;
         session.lock();
-        setBusy(false);setNotice('');setPassword('');setCode('');setEmail('');
+        setBusy(false);setNotice('');setPassword('');setConfirmation('');setCode('');setEmail('');
       }else if(session.snapshot().step==='loading'){
         void perform(session.restore);
       }
@@ -57,7 +62,7 @@ export default function App(){
     return ()=>{sub.remove();sequence.current++;session.lock();};
   },[]);
   function logout(){
-    setPassword('');setCode('');setEmail('');
+    setPassword('');setConfirmation('');setCode('');setEmail('');
     void perform(session.logout,'',errors.storage);
   }
   const button=(title:string,onPress:()=>void)=>
@@ -80,6 +85,25 @@ export default function App(){
           setPassword('');
           void perform(()=>session.login(email,password).then(()=>setEmail('')));
         })}
+        {button('Mot de passe oublié',()=>{
+          setPassword('');
+          void perform(()=>session.forgot(email).then(()=>setEmail('')));
+        })}
+      </>}
+      {state.step==='recovery'&&<>
+        <Text style={styles.title}>Nouveau mot de passe</Text>
+        <Text style={styles.text}>Si un compte existe pour cette adresse, vous recevrez un code à six chiffres.</Text>
+        <TextInput style={styles.input} accessibilityLabel="Code de réinitialisation" placeholder="Code à six chiffres"
+          keyboardType="number-pad" secureTextEntry maxLength={6} editable={!busy} value={code} onChangeText={setCode}/>
+        <TextInput style={styles.input} accessibilityLabel="Nouveau mot de passe" placeholder="Nouveau mot de passe"
+          secureTextEntry autoComplete="off" editable={!busy} value={password} onChangeText={setPassword}/>
+        <TextInput style={styles.input} accessibilityLabel="Confirmer le nouveau mot de passe" placeholder="Confirmer le mot de passe"
+          secureTextEntry autoComplete="off" editable={!busy} value={confirmation} onChangeText={setConfirmation}/>
+        {button('Modifier mon mot de passe',()=>{
+          setPassword('');setConfirmation('');setCode('');
+          void perform(()=>session.reset(code,password,confirmation),'Mot de passe modifié. Connectez-vous pour continuer.');
+        })}
+        {button('Retour à la connexion',logout)}
       </>}
       {state.step==='code'&&<>
         <Text style={styles.title}>{state.purpose==='LOGIN_2FA'?'Confirmer la connexion':'Activer mon compte'}</Text>

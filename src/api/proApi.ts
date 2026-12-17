@@ -35,6 +35,9 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    forgot: (email:string,s:AbortSignal) => request('/api/forgot-password/',s,{email}),
+    reset: (email:string,code:string,newPassword:string,s:AbortSignal) =>
+      request('/api/reset-password/',s,{email,code,new_password:newPassword}),
     login: (email:string,password:string,s:AbortSignal) =>
       request('/api/pro/login/',s,{email,password}),
     verify: (email:string,purpose:string,code:string,s:AbortSignal) =>
