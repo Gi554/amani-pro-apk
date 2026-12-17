@@ -4,14 +4,14 @@ import {
   AlertBand,
   Button,
   Counter,
-  DeskScene,
+  DeskHeader,
+  DeskPicture,
   Icon,
   Monogram,
   Notice,
   ProText,
 } from '../../components';
-import { radii, sizes, spacing, TableSurface, useTheme } from '../../theme';
-import { DayHeader } from './DayHeader';
+import { radii, sizes, spacing, useTheme } from '../../theme';
 import {
   ago,
   clock,
@@ -88,7 +88,7 @@ export function DayScreen({
         <RefreshControl refreshing={refreshing && !!day} onRefresh={onRefresh} />
       }
     >
-      <DayHeader
+      <DeskHeader
         title={greeting(now, name)}
         summary={day ? daySummary(day, role, now) : undefined}
         onOpenAlerts={onOpenAlerts}
@@ -116,7 +116,7 @@ export function DayScreen({
       >
         {error ? (
           <Gutter>
-            {day ? null : <Picture />}
+            {day ? null : <DeskPicture />}
             <Notice
               title={day ? 'Journée non actualisée' : 'Journée indisponible'}
               message={dayErrorMessage(error)}
@@ -158,7 +158,7 @@ function Loaded({ role, day, now, onOpenEntry, onOpenRequests, onOpenSlots }: Lo
   if (!entries && pending === null) {
     return (
       <Gutter>
-        <Picture />
+        <DeskPicture />
         <Notice
           title="Journée indisponible"
           message="L’agenda et les demandes n’ont pas pu être lus. Vérifiez votre réseau, puis actualisez."
@@ -197,7 +197,7 @@ function Loaded({ role, day, now, onOpenEntry, onOpenRequests, onOpenSlots }: Lo
           />
         ) : entries && !partial ? (
           <>
-            <Picture />
+            <DeskPicture />
             <ProText variant="reading" color="inkMuted">
               Vos prochains rendez-vous du jour s’afficheront ici.
             </ProText>
@@ -276,33 +276,6 @@ function Requests({ count, more, onPress }: { count: number; more: boolean; onPr
       </ProText>
       <Icon name="chevron" />
     </Pressable>
-  );
-}
-
-/** Un coin de table, pour les pages qui n'ont rien à lister. */
-function Picture() {
-  return (
-    <TableSurface>
-      <Table />
-    </TableSurface>
-  );
-}
-
-function Table() {
-  const { colors } = useTheme();
-  return (
-    <View
-      pointerEvents="none"
-      importantForAccessibility="no-hide-descendants"
-      style={{
-        height: 190,
-        overflow: 'hidden',
-        borderRadius: radii.page,
-        backgroundColor: colors.paper,
-      }}
-    >
-      <DeskScene name="calm" />
-    </View>
   );
 }
 
