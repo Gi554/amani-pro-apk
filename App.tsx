@@ -62,7 +62,7 @@ const errors:Record<string,string>={
   storage:'Impossible de confirmer la déconnexion. Réessayez avant de changer de compte.',
 };
 
-// The registration form and signed-in workspace still use temporary integration views.
+// The signed-in workspace still uses temporary integration views.
 export default function App(){
   const state=useSyncExternalStore(session.subscribe,session.snapshot);
   const [registering,setRegistering]=useState(false);
@@ -73,6 +73,7 @@ export default function App(){
   const [changed,setChanged]=useState(false);
   const [resending,setResending]=useState(false);
   const [resent,setResent]=useState(false);
+  const [reasonCode,setReasonCode]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [visible,setVisible]=useState(AppState.currentState==='active');
@@ -104,13 +105,14 @@ export default function App(){
 
   async function perform(action:()=>Promise<void>,success='',fallback=''){
     const version=++sequence.current;
-    setBusy(true);setNotice('');setAuthError(undefined);setChanged(false);setResent(false);
+    setBusy(true);setReasonCode('');setNotice('');setAuthError(undefined);setChanged(false);setResent(false);
     try{
       await action();
       if(version===sequence.current)setNotice(success);
     }catch(error){
       if(version===sequence.current){
         const reason=error instanceof Error?error.message:'';
+        setReasonCode(reason);
         setAuthError(toAuthError(reason));
         setNotice(fallback||errors[reason]||'Vérification impossible. Réessayez dans un instant.');
       }
@@ -182,16 +184,16 @@ export default function App(){
         setEmail('');
       })}
       onForgotPassword={address=>{setEmail(address);setForgot(true);setAuthError(undefined);setChanged(false);}}
-      onCreateAccount={()=>{setRegistering(true);setEmail('');setAuthError(undefined);setNotice('');setChanged(false);}}/>;
+      onCreateAccount={()=>{setReasonCode('');setRegistering(true);setEmail('');setAuthError(undefined);setNotice('');setChanged(false);}}/>;
   }
 
   return <SafeAreaProvider><ThemeProvider>
     {visible&&(fontsLoaded||fontError)&&!(registering&&state.step==='login')&&state.step!=='verified'&&auth()}
-    {((registering&&state.step==='login')||state.step==='verified')&&<SafeAreaView style={styles.page}>
-    <StatusBar barStyle="dark-content"/>
-    {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} notice={notice}
+    {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} reason={reasonCode}
       back={()=>{setRegistering(false);setNotice('');setAuthError(undefined);}}
       submit={prepare=>void perform(async()=>{await session.register(prepare());setRegistering(false);})}/>}
+    {state.step==='verified'&&<SafeAreaView style={styles.page}>
+    <StatusBar barStyle="dark-content"/>
     {visible&&state.step==='verified'&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
