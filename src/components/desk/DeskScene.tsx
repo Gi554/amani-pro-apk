@@ -269,6 +269,13 @@ const scenes = {
       <Headphones x={352} y={196} scale={0.78} rotate={24} />
     </>
   ),
+  /** Une réclamation part avec son reçu. */
+  claim: (
+    <>
+      <Envelope x={150} y={142} scale={1.08} rotate={-9} open />
+      <Receipt x={300} y={128} scale={0.84} rotate={10} />
+    </>
+  ),
   /** Un montant à vérifier. */
   receipt: (
     <>

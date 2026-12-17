@@ -7,6 +7,7 @@ import {
   Notice,
   PageLinks,
   ProText,
+  TextLink,
 } from '../../components';
 import { borders, radii, sizes, spacing, useTheme, type ThemeColors } from '../../theme';
 import { FinancePage } from './FinancePage';
@@ -31,6 +32,7 @@ export interface EarningsScreenProps {
   refreshing?: boolean;
   error?: FinanceError;
   onOpenPage: (page: number) => void;
+  /** Signaler un problème sur ce paiement. Absent : rien n'est proposé. */
   onClaim?: (operation: Operation) => void;
   onOpenClaims: () => void;
   /** Ouvre la demande de retrait. Absent : aucun retrait n'est proposé. */
@@ -258,6 +260,7 @@ interface OperationsProps {
 }
 
 function Operations({ earnings, busy, onOpenPage, onClaim }: OperationsProps) {
+  const { colors } = useTheme();
   const { rows, page, more, partial } = earnings;
   return (
     <View style={{ gap: spacing.md }}>
@@ -270,10 +273,19 @@ function Operations({ earnings, busy, onOpenPage, onClaim }: OperationsProps) {
       {rows?.length ? (
         <View>
           {rows.map((row) => (
-            <View key={row.id}>
+            <View
+              key={row.id}
+              style={{ borderBottomWidth: borders.line, borderBottomColor: colors.line }}
+            >
               <OperationRow row={row} />
               {onClaim ? (
-                <Button label="Signaler un problème" variant="outline" disabled={busy} onPress={() => onClaim(row)} />
+                <View style={{ marginTop: -spacing.xs }}>
+                  <TextLink
+                    label="Signaler un problème"
+                    disabled={busy}
+                    onPress={() => onClaim(row)}
+                  />
+                </View>
               ) : null}
             </View>
           ))}
@@ -296,7 +308,6 @@ function Operations({ earnings, busy, onOpenPage, onClaim }: OperationsProps) {
 }
 
 function OperationRow({ row }: { row: Operation }) {
-  const { colors } = useTheme();
   const stacked = useWindowDimensions().fontScale > 1.3;
   const date = dateName(row.time);
   const gross = amount(row.gross, row.currency);
@@ -318,8 +329,6 @@ function OperationRow({ row }: { row: Operation }) {
         justifyContent: 'space-between',
         columnGap: spacing.md,
         paddingVertical: spacing.sm,
-        borderBottomWidth: borders.line,
-        borderBottomColor: colors.line,
       }}
     >
       <View style={{ flexShrink: 1 }}>
