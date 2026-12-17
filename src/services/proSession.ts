@@ -1,12 +1,12 @@
 import type {prepareRegistration,evidencePart} from './registration';
-import type {createProApi, Reply} from '../api/proApi';
+import type {createProApi, Reply, Agenda, AgendaKind} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; agenda?:Agenda};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -403,6 +403,21 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  function openAgenda(kind:AgendaKind,page=1){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.approved)throw Error('denied');
+      const account=state.identity;
+      const access=await loadSaved(s,account);
+      current(s);
+      if(!state.approved)throw Error('denied');
+      const {status,agenda}=await api.agenda(access,kind,page,account.profileId,s);
+      current(s);
+      if(status===403||status===401){update({step:'locked'});throw Error('denied');}
+      if(status===429)throw Error('limited');
+      if(!agenda)throw Error('unavailable');
+      update({...state,agenda});
+    });
+  }
+  return {openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

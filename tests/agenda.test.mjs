@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProSession} from '../src/services/proSession.ts';
+import {createProApi} from '../src/api/proApi.ts';
+const base={bio:'Une présentation fictive suffisamment longue.',specialty:'Démo',country:'Bénin',languages:['fr'],years_of_experience:2};
+const profile={...base,id:8,user_id:2,role:'PROFESSIONAL',certifications:[],certification_status:'APPROVED'};
+async function setup(initial,...steps){
+  steps.unshift([200,initial]);
+  let stored=JSON.stringify({profileId:8,userId:2,role:initial.role,access:'test',refresh:'renew'});
+  const calls=[];
+  const api=createProApi(async(url,options)=>{
+    calls.push({path:url,...options});
+    const [status,data]=await steps.shift();
+    return Response.json(data,{status});
+  });
+  const session=createProSession(api,{read:async()=>stored,write:async s=>{stored=s;},clear:async()=>{stored=null;}},
+    async()=>true,()=>true);
+  await session.restore();
+  await session.unlock();
+  return {session,calls,stored:()=>stored};
+}
+
+
+
+const slot={id:1,professional:8,status:'AVAILABLE',starts_at:'2026-12-16T23:30:00Z',ends_at:'2026-12-17T01:00:00+01:00',
+  professional_email:'private@example.invalid',notes:'private'};
+const meeting={id:2,connection_detail:{professional_id:8,patient_detail:{name:'private'}},
+  scheduled_for:slot.starts_at,status:'CONFIRMED',mode:'VIDEO',payment_reference:'private'};
+
+test('slot list filters ownership and malformed intervals, keeps no private data',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,[slot,{...slot,id:2,professional:7},
+    {...slot,id:3,ends_at:slot.starts_at}]]);
+  await session.openAgenda('slots');
+  assert.match(calls.at(-1).path,/\/api\/availability-slots\/\?page=1$/);
+  const {agenda}=session.snapshot();
+  assert.equal(agenda.partial,true);
+  assert.equal(agenda.entries.length,1);
+  assert.equal(agenda.entries[0].end-agenda.entries[0].start,1800000);
+  assert.doesNotMatch(JSON.stringify(agenda),/private/);
+  session.lock();
+  assert.deepEqual(session.snapshot(),{step:'locked'});
+});
+
+test('consultations only use fixed page endpoints, including empty results',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,{next:'https://private.invalid',results:[meeting]}],
+    [200,profile],[200,{next:null,results:[]}]);
+  await session.openAgenda('consultations');
+  const {agenda}=session.snapshot();
+  assert.equal(agenda.next,true);
+  assert.equal(agenda.entries[0].mode,'Vidéo');
+  assert.doesNotMatch(JSON.stringify(agenda),/private/);
+  await session.openAgenda('consultations',2);
+  assert.match(calls.at(-1).path,/^https:\/\/api-test\.amanibj\.com\/api\/consultations\/\?page=2$/);
+  assert.deepEqual(session.snapshot().agenda.entries,[]);
+});
+
+test('no agenda request after approval withdrawal or for a locked profile',async()=>{
+  const {session,calls}=await setup(profile,[200,{...profile,certification_status:'REJECTED'}]);
+  await assert.rejects(session.openAgenda('slots'),/denied/);
+  session.lock();
+  await assert.rejects(session.openAgenda('consultations'),/denied/);
+  assert.equal(calls.length,2);
+});
+
+test('late and malformed replies never fabricate an empty schedule',async()=>{
+  let finish;
+  const late=new Promise(resolve=>{finish=resolve;});
+  const {session}=await setup(profile,[200,profile],[200,{}],[200,profile],late);
+  await assert.rejects(session.openAgenda('slots'),/unavailable/);
+  assert.equal(session.snapshot().agenda,undefined);
+  const attempt=session.openAgenda('consultations');
+  await new Promise(resolve=>setImmediate(resolve));
+  session.lock();
+  finish([200,[meeting]]);
+  await assert.rejects(attempt);
+  assert.deepEqual(session.snapshot(),{step:'locked'});
+});
