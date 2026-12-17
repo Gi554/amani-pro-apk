@@ -304,17 +304,31 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       if(by_me===true)return 'mine';
       return by_me===false&&already_acknowledged?'other':'unknown';
     },
-    async appointment(access:string,owner:number,user:number,id:number,s:AbortSignal){
+    async incomingVisit(access:string,owner:number,user:number,s:AbortSignal,expected?:string){
+      const {status,data}=await request('/api/calls/incoming/',s,undefined,access);
+      if(status!==200||!Array.isArray(data.results))throw Error('unavailable');
+      for(const row of data.results){
+        if(!uuid(row?.id)||(expected&&row.id!==expected)||row.receiver!==user||row.status!=='pending'||
+          !valid(row.consultation)||!valid(row.caller)||!['audio','video'].includes(row.call_type))continue;
+        try{
+          const visit=await this.appointment(access,owner,user,row.consultation,s,true);
+          if(visit.peer===row.caller&&visit.media===row.call_type)return {...visit,callId:row.id as string};
+        }catch(error){if(!(error instanceof Error&&error.message==='room-denied'))throw error;}
+      }
+    },
+    async appointment(access:string,owner:number,user:number,id:number,s:AbortSignal,incoming=false){
       if(!Number.isSafeInteger(id)||id<=0)throw Error('denied');
       const {status,data}=await request('/api/consultations/'+id+'/',s,undefined,access);
       const link=data.connection_detail as Payload|undefined;
       const peer=link?.patient_user_id;
-      if(status!==200||data.id!==id||data.status!=='IN_PROGRESS'||data.payment_required!==false||
+      if(status!==200||data.id!==id||(data.status!=='IN_PROGRESS'&&!(incoming&&data.status==='CONFIRMED'))||data.payment_required!==false||
         link?.professional_id!==owner||link.is_active!==true||!['ACCEPTED','EMERGENCY','SYSTEM_LINKED'].includes(String(link.status))||
         typeof peer!=='number'||!Number.isSafeInteger(peer)||peer<=0||peer===user||
         (data.mode!=='AUDIO'&&data.mode!=='VIDEO'))throw Error('room-denied');
       const media:'audio'|'video'=data.mode==='VIDEO'?'video':'audio';
-      return {id,peer,user,media};
+      const patient=link.patient_detail as Payload|undefined;
+      const alias=patient?.use_pseudonym===true&&typeof patient.pseudonym==='string'?patient.pseudonym.trim():'';
+      return {id,peer,user,media,...(/^[\p{L}\p{M}\p{N}_ -]{1,48}$/u.test(alias)?{label:alias}:{})};
     },
     callTransport(access:string,active:()=>boolean){
       function check(path:string){

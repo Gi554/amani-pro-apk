@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
+import {CallCover} from './CallCover';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {AppState,PermissionsAndroid} from 'react-native';
 import {requireOptionalNativeModule} from 'expo';
 import {getContentUriAsync} from 'expo-file-system/legacy';
@@ -17,6 +18,7 @@ async function permission(){
 export function useVoiceRecorder(){
   const [state,setState]=useState<VoiceState>({phase:'idle'});
   const mounted=useRef(false);
+  const covered=useContext(CallCover);
   const [recorder]=useState(()=>device?createVoiceRecorder(device,permission,getContentUriAsync,next=>{
     if(mounted.current)setState(next);
   }):null);
@@ -33,7 +35,7 @@ export function useVoiceRecorder(){
   },[recorder]);
   useEffect(()=>{
     // The app may have left the foreground while the microphone was opening.
-    if(state.phase==='recording'&&AppState.currentState!=='active')void recorder?.hold();
-  },[state.phase,recorder]);
+    if(covered||(state.phase==='recording'&&AppState.currentState!=='active'))void recorder?.hold();
+  },[state.phase,recorder,covered]);
   return recorder?{state,limitMs:voiceLimitMs,...recorder}:null;
 }

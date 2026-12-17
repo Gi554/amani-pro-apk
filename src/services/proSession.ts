@@ -1,6 +1,7 @@
 import type {prepareRegistration,evidencePart} from './registration';
 import type {createProApi, Reply, Groups, GroupChange, Library, Notices, Earnings, Upload, AlertDesk, Chat, Inbox, Links, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
 
+export type Invitation=NonNullable<Awaited<ReturnType<ReturnType<typeof createProApi>['incomingVisit']>>>;
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
@@ -675,6 +676,64 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {notices:await api.notices(access,previous.identity.userId,page,s,read)};
     });
   }
+  function watchIncoming(receive:(value?:Invitation)=>void){
+    if(state.step!=='verified'||!state.approved)return ()=>{};
+    const owner=state.identity;
+    const ctrl=new AbortController();
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    function active(){
+      return !ctrl.signal.aborted&&foreground()&&state.step==='verified'&&state.approved&&
+        state.identity.userId===owner.userId&&state.identity.profileId===owner.profileId;
+    }
+    function stop(){ctrl.abort();clearTimeout(timer);listeners.delete(check);}
+    function check(){if(!active())stop();}
+    async function poll(){
+      let delay=6000;
+      try{
+        const saved=JSON.parse((await serial(vault.read))??'null');
+        if(!active()||!token(saved?.access)||saved.userId!==owner.userId||saved.profileId!==owner.profileId)return;
+        const invitation=await api.incomingVisit(saved.access,owner.profileId,owner.userId,ctrl.signal);
+        if(active()&&!request)receive(invitation);
+        if(invitation)delay=3000;
+      }catch{
+        if(active())receive(undefined);
+        delay=15000;
+      }
+      if(active())timer=setTimeout(()=>void poll(),delay);
+    }
+    listeners.add(check);
+    void poll();
+    return stop;
+  }
+  function answerIncoming(invitation:Invitation,choice:'accept'|'reject',
+    ready:(visit:Invitation,transport:ReturnType<typeof api.callTransport>)=>void){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.approved||!['accept','reject'].includes(choice))throw Error('denied');
+      const {userId,profileId,role}=state.identity;
+      const active=()=>foreground()&&!s.aborted&&state.step==='verified'&&state.approved&&
+        state.identity.userId===userId&&state.identity.profileId===profileId;
+      const saved=JSON.parse((await serial(vault.read))??'null');
+      if(!active()||!token(saved?.access)||saved.userId!==userId||saved.profileId!==profileId)throw Error('denied');
+      const profile=await api.profile(saved.access,s);
+      current(s);
+      if(profile.status===401||profile.status===403){lock();throw Error('denied');}
+      if(profile.status!==200)throw Error('unavailable');
+      if(profile.data.id!==profileId||profile.data.user_id!==userId||profile.data.role!==role||
+        applicationOf(profile.data,role).status!=='approved'){lock();throw Error('denied');}
+      const visit=await api.incomingVisit(saved.access,profileId,userId,s,invitation.callId);
+      current(s);
+      if(!visit||visit.callId!==invitation.callId||visit.user!==invitation.user||visit.peer!==invitation.peer||
+        visit.id!==invitation.id||visit.media!==invitation.media)throw Error('room-denied');
+      const transport=api.callTransport(saved.access,active);
+      const result=await transport.post('/api/calls/'+choice+'_call/'+visit.callId+'/',{});
+      current(s);
+      const row=result.data;
+      if(result.status!==200||row.id!==visit.callId||row.caller!==visit.peer||row.receiver!==userId||
+        row.call_type!==visit.media||row.consultation!==visit.id||
+        row.status!==(choice==='accept'?'active':'cancelled'))throw Error('unavailable');
+      if(choice==='accept')ready(visit,transport);
+    });
+  }
   function watchNotices(received:()=>void){
     if(state.step!=='verified'||!state.approved)return ()=>{};
     const owner=state.identity;
@@ -816,6 +875,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroups,openLibrary,saveDraft,openNotices,watchNotices,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroups,openLibrary,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

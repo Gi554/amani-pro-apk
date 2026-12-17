@@ -4,7 +4,7 @@ import {RTCView} from 'react-native-webrtc';
 import {createPeer,type Kind,type Ring,type Calls} from '../services/nativePeer';
 import {CallRoomScreen,nextPhase,type RoomPhase,type RoomProblem} from '../screens/calls';
 
-export type Room={id:number;user:number;peer:number;media:'audio'|'video';api:Calls;label?:string};
+export type Room={id:number;user:number;peer:number;media:'audio'|'video';api:Calls;accepted?:string;label?:string};
 export function AppointmentRoom({room,leave}:{room:Room;leave:()=>void}){
   const {api,user,peer,media,id}=room;
   const active=useRef(true);
@@ -45,14 +45,21 @@ export function AppointmentRoom({room,leave}:{room:Room;leave:()=>void}){
     const sub=AppState.addEventListener('change',value=>{if(value!=='active')stop();});
     return ()=>{sub.remove();stop();};
   },[]);
+  // The incoming screen already sent the only acceptance. Never dial on this path.
+  useEffect(()=>{
+    if(!room.accepted)return;
+    const timer=setTimeout(()=>void join(),0);
+    return ()=>clearTimeout(timer);
+  },[]);
   async function join(){
     if(!foreground()||busy.current||connection.current||phase!=='ready')return;
     busy.current=true;show('calling');
     try{
-      const incoming=(await api.incoming()).find(call=>call.receiver===user&&call.caller===peer&&
+      const incoming=room.accepted?await api.detail(room.accepted):(await api.incoming()).find(call=>call.receiver===user&&call.caller===peer&&
         call.consultationId===id&&call.media===media&&call.status==='pending');
       if(!foreground())return;
-      const call=incoming?await api.action(incoming.id,'accept'):await api.start(peer,media,id);
+      if(room.accepted&&(!incoming||incoming.id!==room.accepted||incoming.status!=='active'))throw Error();
+      const call=incoming?(room.accepted?incoming:await api.action(incoming.id,'accept')):await api.start(peer,media,id);
       if(call.consultationId!==id||call.media!==media||call.caller!==(incoming?peer:user)||
         call.receiver!==(incoming?user:peer)||!['active','pending'].includes(call.status))throw Error();
       if(!foreground()){withdraw(call);return;}
