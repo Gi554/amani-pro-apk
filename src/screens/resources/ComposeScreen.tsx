@@ -42,6 +42,7 @@ export interface ComposeScreenProps extends ContentProps {
   onOpenSettings?: () => void;
   /** Dessine le contenu choisi ou enregistré : lecteur, image ou bouton d'ouverture. */
   renderContent?: () => ReactNode;
+  localFilesOnly?: boolean;
   saving?: boolean;
   error?: ResourceError;
   /** Un seul essai par appui. Enregistre toujours un brouillon, jamais une publication. */
@@ -60,6 +61,7 @@ export function ComposeScreen({
   onChangeDraft,
   onOpenSettings,
   renderContent,
+  localFilesOnly = false,
   saving = false,
   error,
   onSave,
@@ -173,10 +175,14 @@ export function ComposeScreen({
           )}
         </Sheet>
         <ProText color="inkMuted">
-          Ce brouillon ne sera pas publié. N’ajoutez aucune information sur un patient.
+          {localFilesOnly && content
+            ? 'Aperçu sur ce téléphone uniquement. Aucun fichier ne sera envoyé ni enregistré comme brouillon.'
+            : 'Ce brouillon ne sera pas publié. N’ajoutez aucune information sur un patient.'}
         </ProText>
         <View style={{ gap: spacing.sm }}>
-          <Button label="Enregistrer le brouillon" loading={saving} onPress={onSave} />
+          {localFilesOnly && content ? null : (
+            <Button label="Enregistrer le brouillon" loading={saving} onPress={onSave} />
+          )}
           <Button variant="outline" label="Modifier" disabled={saving} onPress={back} />
         </View>
       </PlainPage>
@@ -187,6 +193,11 @@ export function ComposeScreen({
       <ProText variant="title">{editing ? 'Modifier le texte' : title}</ProText>
       {error ? (
         <Notice title="Brouillon non enregistré" message={resourceErrorMessage(error)} />
+      ) : null}
+      {localFilesOnly ? (
+        <Notice message={kind === 'VIDEO'
+          ? 'Vous pouvez enregistrer un lien vidéo. Les fichiers restent en aperçu local.'
+          : 'Aperçu uniquement. Les fichiers et enregistrements ne seront pas envoyés. La saisie sera perdue en quittant.'} />
       ) : null}
       {editing ? null : (
         <ContentField
