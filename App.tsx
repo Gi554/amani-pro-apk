@@ -5,7 +5,7 @@ import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,R
 import {MediaControls} from './src/navigation/MediaControls';
 import {attachmentTypes,describeAttachment} from './src/services/messaging';
 import {ChatPanel} from './src/navigation/ChatPanel';
-import {LinksPanel} from './src/navigation/LinksPanel';
+import {PeopleScreen,RequestScreen,PersonScreen,toPeopleError,type PersonLink,type Decision} from './src/screens/people';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
 import {AlertDeskPanel,alertsEnabled} from './src/navigation/AlertDeskPanel';
 import {DayScreen,toDayError} from './src/screens/day';
@@ -109,9 +109,11 @@ export default function App(){
   const [room,setRoom]=useState<Room>();
   const [kind,setKind]=useState<AgendaKind>('consultations');
   const [editor,edit]=useState<Editor>();
+  const [person,focusPerson]=useState<{link:PersonLink;page:number}>();
+  const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);}
+    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -123,7 +125,7 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor)))return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select('day');
@@ -134,7 +136,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,editor]);
+  },[state,section,busy,room,tab,editor,person]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -206,7 +208,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);
+        setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -248,7 +250,7 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    edit(undefined);setDone(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -283,6 +285,40 @@ export default function App(){
       const current=session.snapshot();
       if(current.step==='verified'&&current.approved){edit(undefined);setDone(action);}
     });
+  }
+  function openPeople(page:number){
+    if(busy)return;
+    focusPerson(undefined);decided(undefined);
+    void perform(()=>session.openLinks(page));
+  }
+  function visit(id:number){
+    if(busy||state.step!=='verified'||session.snapshot()!==state||!state.links)return;
+    const link=state.links.rows.find(item=>item.id===id);
+    if(!link)return;
+    decided(undefined);setReasonCode('');setNotice('');
+    focusPerson({link:{id,label:link.label,pending:link.pending},page:state.links.page});
+    if(!link.pending)void perform(()=>session.openShared(id));
+  }
+  function peopleDetail(){
+    if(!person||state.step!=='verified'||!state.approved)return null;
+    const {link,page}=person;
+    const back=()=>openPeople(page);
+    const error=reasonCode?toPeopleError(reasonCode):undefined;
+    if(link.pending)return <RequestScreen role={state.identity.role} link={link} busy={busy}
+      error={!busy&&!state.links?'link-check':error} onReload={back} onBack={back}
+      onDecide={choice=>{
+        if(busy||session.snapshot()!==state)return;
+        void perform(async()=>{
+          await session.decideLink(link.id,choice);
+          focusPerson(undefined);decided(choice);
+        });
+      }}/>;
+    return <PersonScreen role={state.identity.role} person={link} error={error} refreshing={busy}
+      shared={busy||error||state.shared?.id!==link.id?undefined:state.shared.file}
+      onBack={back} onRefresh={()=>void perform(async()=>{
+        if(!state.links)await session.openLinks(page);
+        await session.openShared(link.id);
+      })}/>;
   }
   function agendaDetail(){
     if(!editor||state.step!=='verified'||!state.approved)return null;
@@ -372,7 +408,8 @@ export default function App(){
     }}/>}
     </SafeAreaView>}
     {workspace&&visible&&!room&&editor&&agendaDetail()}
-    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&<Workspace approved={state.approved}
+    {workspace&&visible&&!room&&person&&peopleDetail()}
+    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -381,6 +418,9 @@ export default function App(){
         refreshing={busy} error={reasonCode?toDayError(reasonCode):undefined}
         onOpenAlerts={()=>notifications()} onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
         onOpenRequests={()=>select('people')} onOpenSlots={()=>select('agenda','slots')}/>:
+      section==='home'&&tab==='people'?<PeopleScreen role={state.identity.role} links={state.links}
+        refreshing={busy} error={reasonCode?toPeopleError(reasonCode):undefined} done={decision}
+        onOpenPage={openPeople} onOpenPerson={visit} onOpenRequest={visit}/>:
       section==='home'&&tab==='agenda'?<AgendaScreen role={state.identity.role} kind={kind}
         agenda={state.agenda?.kind===kind?state.agenda:undefined} refreshing={busy} done={done}
         error={reasonCode?toAgendaError(reasonCode):undefined} onOpen={openList}
@@ -414,12 +454,9 @@ export default function App(){
             return sent;
           }}/>}
         </>}
-        {tab==='people'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
+        {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
           data={state.groups} open={()=>void perform(()=>session.openGroups())}
           save={input=>{if(session.snapshot()===state)void perform(()=>session.openGroups(input),'Groupe mis à jour.');}}/>}
-        {tab==='people'&&state.approved&&<LinksPanel links={state.links} busy={busy}
-          open={page=>void perform(()=>session.openLinks(page))}
-          decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
         </>}
         {(tab==='space'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}

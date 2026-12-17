@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProSession} from '../src/services/proSession.ts';
+import {createProApi} from '../src/api/proApi.ts';
+const base={bio:'Une présentation fictive suffisamment longue.',specialty:'Démo',country:'Bénin',languages:['fr'],years_of_experience:2};
+const profile={...base,id:8,user_id:2,role:'PROFESSIONAL',certifications:[],certification_status:'APPROVED'};
+async function setup(initial,...steps){
+  steps.unshift([200,initial]);
+  let stored=JSON.stringify({profileId:8,userId:2,role:initial.role,access:'test',refresh:'renew'});
+  const calls=[];
+  const api=createProApi(async(url,options)=>{
+    calls.push({path:url,...options});
+    const [status,data]=await steps.shift();
+    return Response.json(data,{status});
+  });
+  const session=createProSession(api,{read:async()=>stored,write:async s=>{stored=s;},clear:async()=>{stored=null;}},
+    async()=>true,()=>true);
+  await session.restore();
+  await session.unlock();
+  return {session,calls,stored:()=>stored};
+}
+
+
+
+
+const link={id:5,patient:18,patient_user_id:34,professional_id:8,is_active:true,status:'ACCEPTED'};
+const visibility='SHARED_WITH_PRO';
+const entry={id:12,local_date:'2026-12-10',mood_score:4,energy_level:3,sleep_quality:2,anxiety_level:1,
+  emotions:['Calme'],context_tags:['Travail'],visibility,note:'private'};
+const result={id:8,test_title:'Test fictif',interpretation_label:'Exemple',completed_at:'2026-12-10T15:00:00Z',
+  visibility,responses:['private'],professional_name:'private'};
+const initial=[[200,profile],[200,{results:[link]}],[200,profile],[200,link]];
+test('active relationship is rechecked, only shared fields reach the file',async()=>{
+  const {session,calls,stored}=await setup(profile,...initial,
+    [200,[entry,{...entry,id:13,visibility:'PRIVATE'}]],[200,[result,{...result,id:9,visibility:undefined}]],
+    [200,profile],[200,link],[200,[entry]],[403,{}]);
+  await session.openLinks();
+  await session.openShared(5);
+  const {file}=session.snapshot().shared;
+  assert.equal(file.entries.length,1);
+  assert.equal(file.entries[0].energy,3);
+  assert.equal(file.results.length,1);
+  assert.doesNotMatch(JSON.stringify(file),/private|responses|note/);
+  assert.doesNotMatch(stored(),/Travail|Calme|fictif/);
+  assert.ok(calls.at(-2).path.endsWith('/api/pro/patients/18/emotional-entries/'));
+  await assert.rejects(session.openShared(5),/access/);
+  assert.equal(session.snapshot().step,'verified');
+  assert.equal(session.snapshot().shared,undefined);
+});
+test('a reassigned link blocks both patient requests',async()=>{
+  const {session,calls}=await setup(profile,...initial.slice(0,3),[200,{...link,patient:19}]);
+  await session.openLinks();
+  await assert.rejects(session.openShared(5),/access/);
+  assert.ok(calls.at(-1).path.endsWith('/api/connections/5/'));
+});
+test('partial data never means an empty file, locking clears it',async()=>{
+  const {session}=await setup(profile,...initial,[503,{}],[200,[]]);
+  await session.openLinks();
+  await session.openShared(5);
+  assert.deepEqual(session.snapshot().shared.file,{entries:null,results:[]});
+  session.lock();
+  assert.deepEqual(session.snapshot(),{step:'locked'});
+});
+test('pending request cannot open a shared file',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,{results:[{...link,status:'PENDING'}]}],[200,profile]);
+  await session.openLinks();
+  await assert.rejects(session.openShared(5),/access/);
+  assert.equal(calls.some(c=>c.path.includes('/pro/patients/')),false);
+});

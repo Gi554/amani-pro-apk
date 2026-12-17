@@ -82,6 +82,41 @@ function groupRow(data:Payload,owner:number):Group{
   if(members.some(id=>!Number.isSafeInteger(id)||id<1))throw Error('group-check');
   return {id,title,schedule,languages,capacity,live,archived,members,stamp};
 }
+export type SharedData={
+  entries:{id:number;date:string;mood:number;energy:number;anxiety:number;sleep:number;emotions:string[];context:string[]}[]|null;
+  results:{id:number;title:string;label:string;completedAt:number}[]|null;
+};
+
+const score=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=1&&n<=5;
+const label=(value:unknown)=>typeof value==='string'?value.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,160):'';
+const tags=(values:unknown)=>Array.isArray(values)?values.map(label).filter(Boolean).slice(0,15):[];
+const valid=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>0;
+
+export function sharedData(entries:unknown,results:unknown):SharedData{
+  const data:SharedData={entries:null,results:null};
+  if(Array.isArray(entries)){
+    data.entries=[];
+    for(const row of entries){
+      if(row?.visibility!=='SHARED_WITH_PRO')continue;
+      const {id,local_date:date,mood_score:mood,energy_level:energy,anxiety_level:anxiety,sleep_quality:sleep}=row;
+      if(!valid(id)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||
+        new Date(date).toISOString().slice(0,10)!==date||![mood,energy,anxiety,sleep].every(score)){
+        data.entries=null;break;
+      }
+      data.entries.push({id,date,mood,energy,anxiety,sleep,emotions:tags(row.emotions),context:tags(row.context_tags)});
+    }
+  }
+  if(Array.isArray(results)){
+    data.results=[];
+    for(const row of results){
+      if(row?.visibility!=='SHARED_WITH_PRO')continue;
+      const title=label(row.test_title),completedAt=typeof row.completed_at==='string'?Date.parse(row.completed_at):NaN;
+      if(!valid(row.id)||!title||!Number.isFinite(completedAt)){data.results=null;break;}
+      data.results.push({id:row.id,title,label:label(row.interpretation_label),completedAt});
+    }
+  }
+  return data;
+}
 export type Link={patient?:number;id:number;user:number;pending:boolean;label:string};
 export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
@@ -159,7 +194,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|support-groups|contents|notifications|pro\/transactions)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|support-groups|contents|notifications|pro\/patients|pro\/transactions)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -497,6 +532,26 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
           label:/^[\p{L}\p{M}\p{N}_ -]{1,48}$/u.test(alias)?alias:'Contact '+row.id});
       }
       return {rows,page,more:typeof reply.data.next==='string'&&!!reply.data.next};
+    },
+    async shared(access:string,owner:number,link:Link,s:AbortSignal){
+      if(link.pending||!valid(link.patient)||!valid(link.id))throw Error('access');
+      const check=await request('/api/connections/'+link.id+'/',s,undefined,access);
+      if(check.status===401)throw Error('denied');
+      if(check.status>=500)throw Error('unavailable');
+      const row=check.data;
+      if(check.status!==200||row.id!==link.id||row.patient!==link.patient||row.patient_user_id!==link.user||
+        row.professional_id!==owner||row.is_active!==true||!['ACCEPTED','SYSTEM_LINKED','EMERGENCY'].includes(String(row.status)))throw Error('access');
+      const read=async(path:string)=>{
+        try{return await request('/api/pro/patients/'+link.patient+'/'+path+'/',s,undefined,access);}
+        catch{if(s.aborted)throw Error('cancelled');return {status:0,data:{} as Payload};}
+      };
+      const replies=await Promise.all([read('emotional-entries'),read('psychological-results')]);
+      if(replies.some(r=>r.status===401))throw Error('denied');
+      if(replies.some(r=>r.status===403||r.status===404))throw Error('access');
+      const [entries,results]=replies.map(r=>r.status===200?r.data.results:null);
+      const file=sharedData(entries,results);
+      if(!file.entries&&!file.results)throw Error('unavailable');
+      return file;
     },
     async decide(access:string,owner:number,link:Link,decision:'accept'|'reject',s:AbortSignal){
       if(!link.pending||!['accept','reject'].includes(decision))throw Error('link-changed');
