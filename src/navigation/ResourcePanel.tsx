@@ -5,9 +5,9 @@ import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
 import type {File} from 'expo-file-system';
 
-type Props={unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
+type Props={archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
   save:(input:ResourceDraft)=>Promise<boolean>};
-export function ResourcePanel({unpublish,data,file,busy,load,pick,remove,save}:Props){
+export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove,save}:Props){
   const [title,setTitle]=useState('');
   const [description,setDescription]=useState('');
   const [video,setVideo]=useState('');
@@ -40,10 +40,13 @@ export function ResourcePanel({unpublish,data,file,busy,load,pick,remove,save}:P
       <Text>Utilisez uniquement des contenus fictifs, sans information personnelle.</Text>
       {!data.rows.length&&<Text>Aucune ressource enregistrée.</Text>}
       {data.rows.map(item=><View key={item.id}>
-        <Text>{item.title} · {!item.active?'Inactif':item.published?'Publié':'Brouillon'}</Text>
+        <Text>{item.title} · {!item.active?'Archivé':item.published?'Publié':'Brouillon'}</Text>
         {item.active&&item.published&&!recording&&!editing&&button('Dépublier',()=>Alert.alert(
           'Retirer cette ressource de la publication ?',item.title+' restera dans vos brouillons.',
           [{text:'Annuler',style:'cancel'},{text:'Dépublier',onPress:()=>unpublish(item.id)}]))}
+        {item.active&&!item.published&&!recording&&!editing&&button('Archiver ce brouillon',()=>Alert.alert(
+          'Archiver ce brouillon ?',item.title+' sera désactivé. Le serveur conservera le fichier. Vous ne pourrez plus le modifier dans l’application.',
+          [{text:'Annuler',style:'cancel'},{text:'Archiver',style:'destructive',onPress:()=>archive(item.id)}]))}
         {item.active&&!item.published&&button('Modifier le titre et la description',()=>reset(item))}
       </View>)}
       {preview?<>

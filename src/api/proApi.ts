@@ -499,6 +499,21 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       }
       throw Error('unavailable');
     },
+    async archiveResource(access:string,user:number,base:Resource,s:AbortSignal){
+      if(!base.active||base.published||!valid(base.id))throw Error('draft-conflict');
+      const path='/api/contents/'+base.id+'/';
+      const detail=await request(path,s,undefined,access);
+      const current=resource(detail.data,user);
+      if(detail.status!==200||!current||current.id!==base.id||current.published||!current.active||
+        current.stamp!==base.stamp||current.title!==base.title)throw Error('draft-conflict');
+      const result=await request(path,s,undefined,access,'DELETE').catch(()=>{throw Error('resource-check');});
+      if(result.status===401||result.status===403)throw Error('denied');
+      if(result.status!==200)throw Error('resource-check');
+      const verify=await request(path,s,undefined,access).catch(()=>{throw Error('resource-check');});
+      const archived=resource(verify.data,user);
+      if(verify.status!==200||!archived||archived.id!==base.id||archived.active)throw Error('resource-check');
+      return archived;
+    },
     async unpublish(access:string,user:number,base:Resource,s:AbortSignal){
       if(!base.active||!base.published||!valid(base.id))throw Error('draft-conflict');
       const path='/api/contents/'+base.id+'/';

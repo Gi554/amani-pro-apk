@@ -71,3 +71,23 @@ test('unpublishing requires the same author and version and never retries',async
     assert.equal(calls.filter(c=>c.method==='PATCH').length,stale?0:1);
   }
 });
+
+test('archiving verifies soft deletion and only targets the selected owned draft',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,[item]],[200,profile],[200,item],[200,{}],
+    [200,{...item,is_active:false}]);
+  await session.openLibrary();
+  await session.archiveResource(1);
+  assert.equal(session.snapshot().library.rows[0].active,false);
+  assert.equal(calls.at(-2).method,'DELETE');
+  assert.ok(calls.at(-2).path.endsWith('/api/contents/1/'));
+  assert.equal(calls.at(-1).method,'GET');
+});
+test('archiving refuses reassignment and publication, never repeats an unconfirmed request',async()=>{
+  for(const change of [{created_by:8},{is_published:true},{is_active:false},{}]){
+    const {session,calls}=await setup(profile,[200,profile],[200,[item]],[200,profile],[200,{...item,...change}],[200,{}],[200,item]);
+    await session.openLibrary();
+    const stale=Object.keys(change).length>0;
+    await assert.rejects(session.archiveResource(1),stale?/draft-conflict/:/resource-check/);
+    assert.equal(calls.filter(c=>c.method==='DELETE').length,stale?0:1);
+  }
+});
