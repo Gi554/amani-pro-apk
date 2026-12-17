@@ -144,8 +144,18 @@ export default function App(){
       </>}
       {state.step==='verified'&&<View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
-        <Text style={styles.text}>{state.approved?'Profil validé.':'La validation du profil reste à vérifier.'}</Text>
-        <Text style={styles.text}>Le tableau de bord sera disponible dans une prochaine version.</Text>
+        <Text style={styles.text} accessibilityLiveRegion="polite">{{
+          approved:'Votre dossier est validé.',
+          pending:'Votre dossier est en attente de validation.',
+          interview:'Étape suivante, l’entretien. Consultez votre messagerie pour les modalités.',
+          rejected:'Votre dossier a été refusé. Aucun motif n’est disponible dans l’application.',
+          unknown:'Le statut du dossier est indisponible. Réessayez dans un instant.',
+        }[state.application.status]}</Text>
+        <Text accessibilityRole="header" style={styles.title}>Justificatifs reçus</Text>
+        {state.application.documents===null?<Text style={styles.text}>Liste indisponible.</Text>:
+          state.application.documents.length===0?<Text style={styles.text}>Aucun justificatif enregistré.</Text>:
+          state.application.documents.map(item=><Text style={styles.text} key={item.id}>{item.title}</Text>)}
+        {button('Actualiser le dossier',()=>void perform(session.refresh))}
         {button('Se déconnecter',logout)}
       </View>}
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}

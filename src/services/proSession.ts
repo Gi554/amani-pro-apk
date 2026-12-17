@@ -6,10 +6,39 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
+type Application={
+  status:'approved'|'pending'|'interview'|'rejected'|'unknown';
+  documents:{id:number;title:string}[]|null;
+};
+function documents(items:unknown):Application['documents']{
+  if(!Array.isArray(items))return null;
+  const seen=new Set<number>();
+  const result=[];
+  for(const item of items){
+    if(!id(item?.id)||seen.has(item.id))return null;
+    seen.add(item.id);
+    const name=typeof item.name==='string'?item.name.trim():'';
+    const title=name.length<=120&&/^[\p{L}\p{M}\p{N} ’'(),_-]+$/u.test(name)?name:'Justificatif';
+    result.push({id:item.id,title});
+  }
+  return result;
+}
+function applicationOf(data:Record<string,unknown>,role:Role):Application{
+  const certification=data.certification_status;
+  const stage=role==='VOLUNTEER'?data.volunteer_application_stage:null;
+  let status:Application['status']='unknown';
+  if(certification==='REJECTED'||stage==='REJECTED')status='rejected';
+  else if(certification==='APPROVED'&&(stage==null||stage==='VALIDATED'))status='approved';
+  else if(certification==='PENDING'){
+    if(stage==='INTERVIEW')status='interview';
+    else if(stage==null||stage==='DOSSIER')status='pending';
+  }
+  return {status,documents:documents(data.certifications)};
+}
 function identity(userId:unknown,profileId:unknown,role:unknown):Identity {
   if (!id(userId)||!id(profileId)||(role!=='PROFESSIONAL'&&role!=='VOLUNTEER')) throw Error('denied');
   return {userId,profileId,role};
@@ -199,7 +228,8 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     current(s);
     email='';
     registering=undefined;
-    update({step:'verified',identity:account,approved:data.certification_status==='APPROVED'});
+    const application=applicationOf(data,account.role);
+    update({step:'verified',identity:account,approved:application.status==='approved',application});
   }
   function verify(input:string){
     return run(async s=>{
@@ -225,22 +255,38 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       if(state.step!=='locked')throw Error('denied');
       if(!await authenticate())throw Error('locked');
       current(s);
-      const raw=await serial(vault.read);
-      current(s);
-      try{
-        const value=JSON.parse(raw??'null');
-        if(!token(value?.access)||!token(value?.refresh))throw Error('denied');
-        const expected=identity(value.userId,value.profileId,value.role);
-        await validate({access:value.access,refresh:value.refresh},s,expected);
-      }catch(error){
-        if(!s.aborted&&(error instanceof SyntaxError||error instanceof Error&&error.message==='denied')){
-          await logout();
-          throw Error('denied');
-        }
+      await loadSaved(s);
+    });
+  }
+  function refresh(){
+    return run(async s=>{
+      if(state.step!=='verified')throw Error('denied');
+      const account=state.identity;
+      try{await loadSaved(s,account);}
+      catch(error){
+        if(!s.aborted)update({step:'locked'});
         throw error;
       }
     });
   }
-  return {register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  async function loadSaved(s:AbortSignal,account?:Identity){
+    const raw=await serial(vault.read);
+    current(s);
+    try{
+      const value=JSON.parse(raw??'null');
+      if(!token(value?.access)||!token(value?.refresh))throw Error('denied');
+      const expected=identity(value.userId,value.profileId,value.role);
+      if(account&&(account.userId!==expected.userId||account.profileId!==expected.profileId||account.role!==expected.role))
+        throw Error('denied');
+      await validate({access:value.access,refresh:value.refresh},s,expected);
+    }catch(error){
+      if(!s.aborted&&(error instanceof SyntaxError||error instanceof Error&&error.message==='denied')){
+        await logout();
+        throw Error('denied');
+      }
+      throw error;
+    }
+  }
+  return {refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
