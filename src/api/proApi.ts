@@ -69,7 +69,7 @@ export function videoHost(value:unknown){
 }
 export type Resource={linkHost?:string;id:number;title:string;description:string;kind:string;published:boolean;active:boolean;stamp:string};
 export type Library={rows:Resource[]};
-export type ResourceDraft={id?:number;title:string;description:string;kind:string;video?:string;file?:Upload};
+export type ResourceDraft={id?:number;stamp?:string;title:string;description:string;kind:string;video?:string;file?:Upload};
 const formatsForResource=new Map([['DOCUMENT','FILE'],['PODCAST','AUDIO'],['VIDEO','VIDEO'],['AUDIO','AUDIO'],['IMAGE','IMAGE']]);
 function resource(data:Payload,user:number):Resource|null{
   const {id,title,description,content_type:kind,is_published:published,is_active:active,updated_at:stamp}=data;
@@ -601,10 +601,12 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       const path='/api/contents/';
       let reply:Reply;
       if(input.id!==undefined){
-        if(!base||base.id!==input.id||!base.active||base.published||base.kind!==kind)throw Error('draft-invalid');
+        if(!base||input.stamp!==base.stamp)throw Error('draft-conflict');
+        if(base.id!==input.id||!base.active||base.published||base.kind!==kind)throw Error('draft-invalid');
         const detail=await request(path+base.id+'/',s,undefined,access);
         const current=resource(detail.data,user);
-        if(detail.status!==200||!current||current.id!==base.id||!current.active||current.published||current.stamp!==base.stamp)
+        if(detail.status!==200||!current||current.id!==base.id||!current.active||current.published||current.stamp!==base.stamp||
+          current.title!==base.title||current.description!==base.description||current.kind!==base.kind)
           throw Error('draft-conflict');
         reply=await request(path+base.id+'/',s,{title,description,is_published:false},access,'PATCH')
           .catch(()=>{throw Error('draft-check');});
@@ -628,7 +630,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       }
       if(reply.status===400)throw Error('draft-invalid');
       const saved=resource(reply.data,user);
-      if(reply.status!==(base?200:201)||!saved||saved.published||saved.title!==title||saved.kind!==kind||
+      if(reply.status!==(base?200:201)||!saved||!saved.active||saved.published||saved.title!==title||saved.description!==description||saved.kind!==kind||
         (base&&base.id!==saved.id))throw Error('draft-check');
       return saved;
     },

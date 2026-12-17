@@ -28,6 +28,7 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
   const [video,setVideo]=useState(initial?.video??'');
   const [editing,edit]=useState<Resource>();
   const [selected,select]=useState<number>();
+  const conflict=editing&&data&&!data.rows.some(row=>row.id===editing.id&&row.active&&!row.published&&row.stamp===editing.stamp);
   const [preview,check]=useState(false);
   const [podcast,toggle]=useState(initial?.podcast??false);
   const [problem,warn]=useState('');
@@ -47,7 +48,7 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
     if(file&&!upload){check(false);warn('Choisissez de nouveau le fichier.');return;}
     const draft={title,description,kind};
     const send=async(input:ResourceDraft)=>{const ok=await save(input);if(ok)reset();return ok;};
-    if(editing)void send({...draft,id:editing.id});
+    if(editing)void send({...draft,id:editing.id,stamp:editing.stamp});
     else if(voice)void recorder?.sendConfirmed(clip=>send({...draft,file:describeAttachment(clip)}));
     else void send({...draft,file:upload,video:upload?undefined:video});
   }
@@ -69,9 +70,13 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
         {item.active&&!item.published&&!recording&&!editing&&button('Archiver ce brouillon',()=>Alert.alert(
           'Archiver ce brouillon ?',item.title+' sera désactivé. Le serveur conservera le fichier. Vous ne pourrez plus le modifier dans l’application.',
           [{text:'Annuler',style:'cancel'},{text:'Archiver',style:'destructive',onPress:()=>archive(item.id)}]))}
-        {item.active&&!item.published&&button('Modifier le titre et la description',()=>reset(item))}
+        {item.active&&!item.published&&!editing&&!preview&&!voice&&!recording&&button('Modifier le titre et la description',()=>reset(item))}
       </View>)}
-      {preview?<>
+      {conflict?<View style={{gap:8}}>
+        <Text accessibilityRole="alert">Cette ressource a changé. Copiez vos modifications avant de revenir à la liste.</Text>
+        <Text selectable>{title}</Text><Text selectable>{description}</Text>
+        {button('Revenir à la liste',()=>reset())}
+      </View>:preview?<>
         <Text accessibilityRole="header">Aperçu · {kind}</Text>
         <Text>{title}</Text><Text>{description}</Text>
         {editing?saved(editing):voice?
