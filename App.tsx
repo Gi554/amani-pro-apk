@@ -21,7 +21,7 @@ type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:Agenda
 import {NoticesScreen,NoticeSettingsScreen,toNoticeError} from './src/screens/notices';
 
 import {SpaceScreen,type SpacePage} from './src/screens/space';
-import {ResourcePanel,type ResourceForm} from './src/navigation/ResourcePanel';
+import {ResourcePanel,type FileProblem,type ResourceForm} from './src/navigation/ResourcePanel';
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
 import {payoutTestEnabled} from './src/api/proApi';
 import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
@@ -171,7 +171,7 @@ export default function App(){
     return ()=>back.remove();
   },[state,section,profilePage,pricingPage,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
-  const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
+  const [resourceFile,chooseResource]=useState<{owner:string;file?:File;problem?:FileProblem}>();
   const pendingResource=useRef<{owner:string;form:ResourceForm;resume:boolean} | undefined>(undefined);
   const [restored,setRestored]=useState<{owner:string;form:ResourceForm}>();
   async function pickResource(form:ResourceForm){
@@ -183,7 +183,12 @@ export default function App(){
       if(result.canceled||attempt!==mediaPicker.current)return;
       describeAttachment(result.result);
       chooseResource({owner,file:result.result});
-    }catch{if(attempt===mediaPicker.current)setNotice('Vérifiez le format ou la taille du fichier.');}
+    }catch(error){
+      if(attempt===mediaPicker.current){
+        const reason=error instanceof Error?error.message:'';
+        chooseResource({owner,problem:reason.startsWith('too-large')?'too-large':reason==='unsupported'?'unsupported':'lost'});
+      }
+    }
     finally{
       if(attempt===mediaPicker.current&&!pendingResource.current?.resume)pendingResource.current=undefined;
     }
@@ -359,6 +364,15 @@ export default function App(){
       <SpaceScreen role={state.identity.role} pages={pages} newNotice={newNotice}
         testOnly busy={busy} onOpen={open} onSignOut={logout}/>
     </>;
+  }
+  async function changeResource(action:()=>Promise<unknown>){
+    if(busy||session.snapshot()!==state||state.step!=='verified'||!state.approved)return false;
+    let confirmed=false;
+    await perform(async()=>{
+      if(!state.library)await session.openLibrary();
+      await action();confirmed=true;
+    });
+    return confirmed;
   }
   function settings(key?:import('./src/api/proApi').NoticeChoice){
     if(busy||room||session.snapshot()!==state||state.step!=='verified'||!state.approved)return;
@@ -747,19 +761,15 @@ export default function App(){
         error={reasonCode?toNoticeError(reasonCode):undefined} onOpenPage={page=>notifications(page)}
         onMarkRead={id=>{if(state.notices?.items.some(row=>row.id===id&&!row.read))notifications(state.notices.page,id);}}
         onBack={()=>select('space')} onOpenSettings={()=>settings()} onOpen={visitNotice}/>}
-    {workspace&&visible&&panel==='resources'&&section==='home'&&state.step==='verified'&&state.approved&&!room&&<ResourcePanel back={()=>select('space')} message={notice} busy={busy} data={state.library}
-          archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
-          unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
+    {workspace&&visible&&panel==='resources'&&section==='home'&&state.step==='verified'&&state.approved&&!room&&<ResourcePanel back={()=>select('space')} reason={reasonCode} busy={busy} data={state.library}
+          archive={id=>changeResource(()=>session.archiveResource(id))}
+          unpublish={id=>changeResource(()=>session.unpublish(id))}
+          problem={resourceFile?.owner===owner?resourceFile.problem:undefined}
           file={resourceFile?.owner===owner?resourceFile.file:undefined}
           initial={restored?.owner===owner?restored.form:undefined}
           load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
           remove={()=>{setRestored(undefined);chooseResource(undefined);}}
-          save={async input=>{
-            if(session.snapshot()!==state)return false;
-            let saved=false;
-            await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
-            return saved;
-          }}/>}
+          save={input=>changeResource(()=>session.saveDraft(input))}/>}
     {workspace&&visible&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}

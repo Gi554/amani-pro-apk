@@ -84,7 +84,7 @@ export const statusText: Record<
   draft: {
     tab: 'Brouillons',
     label: 'Brouillon',
-    detail: 'Ce brouillon n’est visible que par vous.',
+    detail: 'Ce brouillon n’est pas publié.',
     empty: 'Aucun brouillon.',
   },
   published: {

@@ -173,7 +173,7 @@ export function ComposeScreen({
           )}
         </Sheet>
         <ProText color="inkMuted">
-          Ce brouillon ne sera visible que par vous. Rien n’est publié à cette étape.
+          Ce brouillon ne sera pas publié. N’ajoutez aucune information sur un patient.
         </ProText>
         <View style={{ gap: spacing.sm }}>
           <Button label="Enregistrer le brouillon" loading={saving} onPress={onSave} />

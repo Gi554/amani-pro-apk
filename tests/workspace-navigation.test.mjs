@@ -168,7 +168,7 @@ test('system picker restores the form only to the same approved owner after unlo
     screen('Workspace');await tick();
     screen('Workspace').onSelect('space');
     screen('SpaceScreen').onOpen('resources');await tick();
-    const form={title:'Test',description:'Fictif',podcast:true,video:''};
+    const form={kind:'PODCAST',draft:{title:'Test',description:'Fictif',link:''}};
     screen('ResourcePanel').pick(form);
     life.state.step='locked';
     screen('LockedScreen',false);
