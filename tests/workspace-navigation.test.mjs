@@ -154,7 +154,7 @@ test('space loads resources and notices separately and rejects disabled routes',
   menu.onOpen('resources');await tick();
   assert.ok(screen('ResourcePanel'));
   assert.equal(screen('NoticesPanel',false),undefined);
-  screen('Retour à mon espace').onPress();
+  screen('ResourcePanel').back();
   screen('SpaceScreen').onOpen('notices');await tick();
   assert.ok(screen('NoticesPanel'));
   assert.equal(screen('ResourcePanel',false),undefined);

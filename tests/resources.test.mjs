@@ -168,3 +168,14 @@ test('draft update confirms the saved description and never repeats an uncertain
     assert.equal(calls.filter(c=>c.method==='PATCH').length,1);
   }
 });
+import {visibleResources} from '../src/navigation/resourceList.ts';
+test('library filters by status before accent-insensitive multiword search',()=>{
+  const rows=[{...item,active:true,published:false,title:'Écoute',description:'Au réveil'},
+    {id:2,active:true,published:true,title:'Écoute',description:'Jour'},
+    {id:3,active:false,published:true,title:'Écoute',description:'Archives'}];
+  assert.deepEqual(visibleResources(rows,'draft',' REVEIL ecoute '),[rows[0]]);
+  assert.deepEqual(visibleResources(rows,'published','ecoute'),[rows[1]]);
+  assert.deepEqual(visibleResources(rows,'archived',''),[rows[2]]);
+  assert.deepEqual(visibleResources(rows,'published','réveil'),[]);
+  assert.equal(rows.length,3);
+});
