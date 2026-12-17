@@ -406,7 +406,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'alerts'|'day'|'links'|'chat'|'inbox'>>>){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'agenda'|'alerts'|'day'|'links'|'chat'|'inbox'>>>){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -591,6 +591,12 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   function openDay(){
     return work(async(access,previous,s)=>({day:await api.day(access,previous.identity.profileId,s)}));
   }
+  function openEntry(id:number){
+    return work(async(access,previous,s)=>{
+      if(!previous.day?.entries?.some(item=>item.id===id))throw Error('agenda-conflict');
+      return {agenda:await api.entry(access,previous.identity.profileId,id,s)};
+    });
+  }
   function openAgenda(kind:AgendaKind,page=1){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
@@ -649,6 +655,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

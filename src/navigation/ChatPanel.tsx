@@ -1,11 +1,11 @@
-import {useEffect,useState} from 'react';
+import {useEffect,type Dispatch,type SetStateAction} from 'react';
 import {Button,Text,TextInput,View} from 'react-native';
 import {VoicePlayer} from './VoicePlayer';
 import type {Chat,Inbox} from '../api/proApi';
 
-type Props={live:boolean;watch:(id:string)=>()=>void;inbox:Inbox|undefined;chat:Chat|undefined;busy:boolean;open:(page:number)=>void;read:(id:string,text?:string,done?:()=>void)=>void};
-export function ChatPanel({live,watch,inbox,chat,busy,open,read}:Props){
-  const [drafts,set]=useState<Record<string,string>>({});
+type Props={drafts:Record<string,string>;set:Dispatch<SetStateAction<Record<string,string>>>;live:boolean;watch:(id:string)=>()=>void;inbox:Inbox|undefined;chat:Chat|undefined;busy:boolean;open:(page:number)=>void;read:(id:string,text?:string,done?:()=>void)=>void};
+export function ChatPanel({drafts,set,live,watch,inbox,chat,busy,open,read}:Props){
+
   const id=chat?.thread.id??'';
   useEffect(()=>{if(id)return watch(id);},[id,watch]);
   const draft=drafts[id]??'';

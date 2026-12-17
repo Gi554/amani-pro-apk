@@ -363,6 +363,14 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       if(!row||row.code!=='AVAILABLE'||(selected&&row.id!==selected.id)||row.start!==change.start||row.end!==change.end)
         throw Error('agenda-unknown');
     },
+    async entry(access:string,owner:number,id:number,s:AbortSignal){
+      if(!Number.isSafeInteger(id)||id<=0)throw Error('agenda-conflict');
+      const reply=await request('/api/consultations/'+id+'/',s,undefined,access);
+      validateWrite(reply.status,200);
+      const item=parseAgenda({results:[reply.data]},'consultations',1,owner);
+      if(item.entries[0]?.id!==id)throw Error('agenda-conflict');
+      return item;
+    },
     async agenda(access:string,kind:AgendaKind,page:number,owner:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1||!['slots','consultations'].includes(kind))throw Error('unavailable');
       const path=kind==='slots'?'/api/availability-slots/':'/api/consultations/';
