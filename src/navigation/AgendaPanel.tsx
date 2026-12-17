@@ -2,9 +2,9 @@ import {Alert,Button,Text,View} from 'react-native';
 import {SlotControls} from './SlotControls';
 import type {Agenda,AgendaKind,MeetingChange,SlotChange} from '../api/proApi';
 
-type Props={choose:(id:number,page:number)=>void;act:(change:MeetingChange)=>void;save:(change:SlotChange)=>void;agenda:Agenda|undefined;busy:boolean;open:(kind:AgendaKind,page:number)=>void};
+type Props={join:(id:number)=>void;choose:(id:number,page:number)=>void;act:(change:MeetingChange)=>void;save:(change:SlotChange)=>void;agenda:Agenda|undefined;busy:boolean;open:(kind:AgendaKind,page:number)=>void};
 
-export function AgendaPanel({agenda,busy,open,save,act,choose}:Props){
+export function AgendaPanel({join,agenda,busy,open,save,act,choose}:Props){
   const button=(title:string,kind:AgendaKind,page=1)=>
     <Button title={title} disabled={busy} color="#174D43" onPress={()=>open(kind,page)}/>;
   const format=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -19,8 +19,10 @@ export function AgendaPanel({agenda,busy,open,save,act,choose}:Props){
         {text:'Retour',style:'cancel'},
         {text:'Valider',style:change.action==='cancel'?'destructive':'default',onPress:()=>act(change)}
       ])}/>;
-    if(entry.code==='IN_PROGRESS')return action('Clôturer la séance',{id,action:'complete'},
-      'Cette séance sera enregistrée comme terminée.');
+    if(entry.code==='IN_PROGRESS')return <View style={{gap:8}}>
+      {['Audio','Vidéo'].includes(entry.mode)&&<Button disabled={busy} title="Ouvrir la salle" onPress={()=>join(id)}/>}
+      {action('Clôturer la séance',{id,action:'complete'},
+      'Cette séance sera enregistrée comme terminée.')}</View>;
     return <View style={{gap:6}}>
       {action('Démarrer la séance',{id,action:'start'},
         'Cette action enregistre le début de la séance et accepte une éventuelle demande de mise en relation. Elle ne lance pas d’appel.')}

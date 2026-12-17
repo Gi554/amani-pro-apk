@@ -532,6 +532,20 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {alerts:{items:items.filter(item=>item.id!==id),receipt}};
     });
   }
+  function prepareRoom(id:number,ready:(room:Awaited<ReturnType<typeof api.appointment>>,
+    transport:ReturnType<typeof api.callTransport>)=>void){
+    return work(async(access,previous,s)=>{
+      const {profileId,userId}=previous.identity;
+      const meeting=previous.agenda?.kind==='consultations'&&previous.agenda.entries.find(row=>row.id===id);
+      if(!meeting||meeting.code!=='IN_PROGRESS')throw Error('room-denied');
+      const room=await api.appointment(access,profileId,userId,id,s);
+      current(s);
+      const active=()=>foreground()&&state.step==='verified'&&state.approved&&
+        state.identity.userId===userId&&state.identity.profileId===profileId;
+      ready(room,api.callTransport(access,active));
+      return {};
+    });
+  }
   function openLinks(page=1){
     return work(async(access,previous,s)=>({links:await api.links(access,previous.identity.profileId,page,s)}));
   }
@@ -610,6 +624,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
