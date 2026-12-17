@@ -7,6 +7,7 @@ import { AmaniMark } from '../brand/AmaniMark';
 import { BackRow } from '../layout/BackRow';
 import { ProText } from '../text/ProText';
 import {
+  Binder,
   Armchair,
   Calendar,
   Clip,
@@ -69,6 +70,13 @@ const objects = {
     <>
       <Clip x={44} y={44} scale={0.58} rotate={-12} />
       <Headphones x={78} y={74} scale={0.66} rotate={14} />
+    </>
+  ),
+  /** Historique */
+  binder: (
+    <>
+      <Binder x={48} y={70} scale={0.6} rotate={-16} light />
+      <Binder x={86} y={64} scale={0.62} rotate={8} />
     </>
   ),
   /** Groupes de parole */

@@ -915,3 +915,20 @@ export function Photo(props: DeskObjectProps) {
     </Placed>
   );
 }
+
+/** Classeur à anneaux, dos visible : ce qui est passé reste rangé. */
+export function Binder({ light = false, ...props }: DeskObjectProps & { light?: boolean }) {
+  const cover = 'M-58 -80Q-58 -88 -50 -88H50Q58 -88 58 -80V80Q58 88 50 88H-50Q-58 88 -58 80Z';
+  return (
+    <Placed {...props} shadow={<Path d={cover} fill={c.shadow} />}>
+      <Path d={cover} fill={light ? c.lilac : c.violet} />
+      <Path d="M-58 -80Q-58 -88 -50 -88H-30V88H-50Q-58 88 -58 80Z" fill={light ? c.violet : c.violetDeep} />
+      {[-50, 0, 50].map((y) => (
+        <Circle key={y} cx={-44} cy={y} r={7} fill={c.straw} />
+      ))}
+      <Rect x={-12} y={-56} width={56} height={40} rx={6} fill={c.white} />
+      <Path d="M-2 -42H34M-2 -30H22" stroke={c.lilac} strokeWidth={5} strokeLinecap="round" />
+      <Rect x={-12} y={56} width={56} height={12} rx={6} fill={c.mango} />
+    </Placed>
+  );
+}
