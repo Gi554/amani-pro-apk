@@ -15,7 +15,8 @@ function future(time:number){
   return Number.isFinite(new Date(time).getTime())&&time>Date.now();
 }
 type Entry={code:string;id:number;start:number|null;end:number|null;status:string;mode:string};
-export type Agenda={kind:AgendaKind;page:number;next:boolean;entries:Entry[];partial:boolean};
+export type MeetingChange={action:'confirm'|'cancel';id:number}|{action:'reschedule';id:number;slotId:number};
+export type Agenda={options?:Agenda;moving?:number;kind:AgendaKind;page:number;next:boolean;entries:Entry[];partial:boolean};
 const slotLabels=new Map([['AVAILABLE','Libre'],['BOOKED','Réservé'],['CANCELLED','Annulé']]);
 const appointmentLabels=new Map([['REQUESTED','Demandé'],['SCHEDULED','Planifié'],['CONFIRMED','Confirmé'],
   ['IN_PROGRESS','En cours'],['COMPLETED','Terminé'],['CANCELLED','Annulé'],['NO_SHOW','Absence']]);
@@ -85,6 +86,38 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    async changeMeeting(access:string,owner:number,original:Agenda,change:MeetingChange,s:AbortSignal){
+      const row=original.entries.find(item=>item.id===change.id);
+      if(original.kind!=='consultations'||!row||!['REQUESTED','SCHEDULED','CONFIRMED'].includes(row.code))
+        throw Error('denied');
+      const path='/api/consultations/'+row.id+'/';
+      const current=await request(path,s,undefined,access);
+      validateWrite(current.status,200);
+      const fresh=parseAgenda({results:[current.data]},'consultations',1,owner).entries[0];
+      if(!fresh||fresh.id!==row.id||fresh.code!==row.code||fresh.start!==row.start||fresh.mode!==row.mode)
+        throw Error('agenda-conflict');
+      const body:Payload={};
+      let expectedStart=row.start;
+      if(change.action==='reschedule'){
+        const slot=original.options?.entries.find(item=>item.id===change.slotId);
+        if(original.moving!==row.id||!slot||slot.code!=='AVAILABLE'||slot.start===null||!future(slot.start))throw Error('agenda-conflict');
+        const check=await request('/api/availability-slots/'+slot.id+'/',s,undefined,access);
+        validateWrite(check.status,200);
+        const latest=parseAgenda({results:[check.data]},'slots',1,owner).entries[0];
+        if(!latest||latest.id!==slot.id||latest.code!=='AVAILABLE'||latest.start!==slot.start||latest.end!==slot.end)
+          throw Error('agenda-conflict');
+        body.availability_slot=slot.id;
+        expectedStart=slot.start;
+      }else if(change.action==='confirm'){
+        if(row.code==='CONFIRMED'||row.start===null)throw Error('denied');
+      }else if(change.action!=='cancel')throw Error('denied');
+      const reply=await request(path+change.action+'/',s,body,access);
+      validateWrite(reply.status,200);
+      const updated=parseAgenda({results:[reply.data]},'consultations',1,owner).entries[0];
+      if(!updated||updated.id!==row.id||updated.code!==(change.action==='cancel'?'CANCELLED':'CONFIRMED')||
+        (change.action!=='cancel'&&updated.start!==expectedStart)||
+        (change.action==='reschedule'&&reply.data.availability_slot!==change.slotId))throw Error('agenda-unknown');
+    },
     async changeSlot(access:string,owner:number,original:Agenda,change:SlotChange,s:AbortSignal){
       const path='/api/availability-slots/';
       const selected=change.action==='create'?undefined:original.entries.find(row=>row.id===change.id);

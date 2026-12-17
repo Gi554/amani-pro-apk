@@ -191,6 +191,8 @@ export default function App(){
       {state.step==='verified'&&<View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
+          choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
+          act={change=>{if(session.snapshot()===state)void perform(()=>session.changeMeeting(change),'Rendez-vous mis à jour.');}}
           save={change=>{if(session.snapshot()===state)void perform(()=>session.changeSlot(change),'Créneau mis à jour.');}}
           open={(kind,page)=>void perform(()=>session.openAgenda(kind,page))}/>}
         {state.presentation&&<ProfileEditor profile={state.presentation}
