@@ -6,3 +6,5 @@ export * from './WithdrawalsScreen';
 export * from './WithdrawScreen';
 export type { WithdrawalError } from './withdrawalMessages';
 export type { Withdrawal, WithdrawalRequest, Withdrawals } from './withdrawalRules';
+export * from './NewClaimScreen';
+export { toClaimError, type ClaimError, type ClaimRequest } from './newClaimRules';
