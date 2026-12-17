@@ -51,3 +51,45 @@ test('missing values never become zero and access loss clears the view',async()=
   await assert.rejects(session.openEarnings(),/denied/);
   assert.equal(session.snapshot().step,'locked');
 });
+
+const claim={operation:1,reason:'COMMISSION',amount:'500',description:'  Commission fictive  '};
+const record={id:11,reference:'DIS-11',payment_transaction:1,type:'COMMISSION',currency:'XOF',amount_claimed:'500.00',
+  status:'OPEN',patient_name:'private'};
+async function ready(fresh,...more){
+  const ctx=await setup(profile,[200,profile],[200,stats],[200,{results:[tx]}],
+    [200,profile],[200,stats],[200,{results:[fresh]}],...more);
+  await ctx.session.openEarnings();
+  return ctx;
+}
+test('claim requires a current operation and sends only the confirmed fields',async()=>{
+  const {session,calls}=await ready(tx,[200,{results:[]}],[201,record]);
+  await session.fileClaim(claim);
+  assert.equal(session.snapshot().claimReceipt,'DIS-11');
+  assert.doesNotMatch(JSON.stringify(session.snapshot()),/private|Commission fictive/);
+  assert.equal(calls.at(-1).method,'POST');
+  assert.ok(calls.at(-1).path.endsWith('/api/pro/disputes/'));
+  assert.deepEqual(JSON.parse(calls.at(-1).body),{payment_transaction:1,type:'COMMISSION',amount_claimed:'500',description:'Commission fictive'});
+  session.lock();
+  assert.equal(session.snapshot().claimReceipt,undefined);
+});
+test('changed operation or active dispute on a later page prevents submission',async()=>{
+  const changed=await ready({...tx,status:'REFUNDED'});
+  await assert.rejects(changed.session.fileClaim(claim),/claim-changed/);
+  const existing=await ready(tx,[200,{results:[],next:'https://private.invalid'}],[200,{results:[record]}]);
+  await assert.rejects(existing.session.fileClaim(claim),/claim-existing/);
+  assert.ok(existing.calls.at(-1).path.endsWith('/api/pro/disputes/?page=2'));
+  assert.ok([...existing.calls,...changed.calls].every(c=>c.method==='GET'));
+});
+test('ambiguous response never triggers a retry or a receipt',async()=>{
+  for(const response of [[502,{}],[201,{...record,payment_transaction:3}]]){
+    const {session,calls}=await ready(tx,[200,{results:[]}],response);
+    await assert.rejects(session.fileClaim(claim),/claim-check/);
+    assert.equal(calls.filter(c=>c.method==='POST').length,1);
+    assert.equal(session.snapshot().claimReceipt,undefined);
+  }
+});
+test('zero cannot fall back to the full net amount on the server',async()=>{
+  const {session,calls}=await ready(tx);
+  await assert.rejects(session.fileClaim({...claim,amount:'0'}),/claim-invalid/);
+  assert.ok(calls.every(c=>c.method==='GET'));
+});

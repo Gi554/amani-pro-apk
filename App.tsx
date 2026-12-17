@@ -36,6 +36,10 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
 const errors:Record<string,string>={
+  'claim-changed':'L’opération a changé. Actualisez vos revenus avant de continuer.',
+  'claim-invalid':'La réclamation a été refusée. Vérifiez le montant et le motif.',
+  'claim-existing':'Une réclamation est déjà ouverte pour cette opération. Consultez Mes réclamations.',
+  'claim-check':'Envoi non confirmé. Vérifiez Mes réclamations avant toute nouvelle tentative.',
   'agenda-conflict':'Agenda modifié ou indisponible. Rouvrez la liste avant de continuer.',
   'agenda-unknown':'Résultat incertain. Vérifiez votre agenda avant toute nouvelle tentative.',
   'reload-agenda':'Modification enregistrée. Rouvrez votre agenda pour actualiser la liste.',
@@ -530,6 +534,7 @@ export default function App(){
         {tab==='space'&&section==='home'&&state.approved&&<DisputesPanel data={state.disputes} busy={busy}
           open={page=>void perform(()=>session.openDisputes(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&<EarningsPanel data={state.earnings} busy={busy}
+          receipt={state.claimReceipt} submit={input=>{if(session.snapshot()===state&&!busy)void perform(()=>session.fileClaim(input));}}
           open={page=>void perform(()=>session.openEarnings(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
           <PricingPanel key={JSON.stringify(state.pricing)} data={state.pricing} volunteer={state.identity.role==='VOLUNTEER'}

@@ -33,6 +33,7 @@ const disputeReasons=new Map([['TRANSFER_NOT_RECEIVED','Virement non reçu'],['W
 export type Disputes={page:number;more:boolean;partial:boolean;rows:{
   id:number;reference:string;time:number;reason:string;status:string;claimed:string|null;recovered:string|null;
 }[]};
+export type Claim={operation:number;reason:'WRONG_AMOUNT'|'DOUBLE_CHARGE'|'SESSION_NOT_HELD'|'CONNECTION_ISSUE'|'COMMISSION'|'OTHER';amount:string;description:string};
 type Operation={id:number;time:number;status:string;gross:string;net:string|null;currency:string;purpose:string};
 export type Earnings={summary:MoneySummary|null;wallet:Wallet|null;page:number;more:boolean;rows:Operation[]|null;partial:boolean};
 function money(raw:unknown){
@@ -402,6 +403,39 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
           claimed:amount(row.amount_claimed),recovered:amount(row.amount_recovered)});
       }
       return {rows,page,partial,more:typeof data.next==='string'&&data.next.length>0};
+    },
+    async fileClaim(access:string,previous:Earnings,input:Claim,s:AbortSignal){
+      const amount=money(input.amount);
+      const description=input.description.trim();
+      const selected=previous.rows?.find(row=>row.id===input.operation);
+      if(!selected||!amount||Number(amount)<=0||!/^\d{1,10}(\.\d{1,2})?$/.test(amount)||
+         !disputeReasons.has(input.reason)||String(input.reason)==='TRANSFER_NOT_RECEIVED'||
+         description.length>1000||(!description&&input.reason==='OTHER'))throw Error('claim-invalid');
+      const fresh=await this.earnings(access,previous.page,s);
+      const rows=fresh.rows?.filter(row=>row.id===input.operation);
+      if(rows?.length!==1||JSON.stringify(rows[0])!==JSON.stringify(selected))throw Error('claim-changed');
+      // A lost response must never trigger a second POST. Check existing cases before any new submission.
+      for(let page=1;page<=100;page++){
+        const prior=await request('/api/pro/disputes/?page='+page,s,undefined,access);
+        if(prior.status===401||prior.status===403)throw Error('denied');
+        if(prior.status!==200||!Array.isArray(prior.data.results))throw Error('unavailable');
+        for(const row of prior.data.results){
+          if(!row||!('payment_transaction' in row))throw Error('unavailable');
+          if(row.payment_transaction===selected.id&&!['RESOLVED','REJECTED'].includes(row.status))
+            throw Error('claim-existing');
+        }
+        if(!prior.data.next)break;
+        if(page===100)throw Error('unavailable');
+      }
+      const reply=await request('/api/pro/disputes/',s,{payment_transaction:selected.id,type:input.reason,
+        amount_claimed:amount,description},access).catch(()=>{throw Error('claim-check');});
+      if(reply.status===401||reply.status===403)throw Error('denied');
+      if(reply.status===400)throw Error('claim-invalid');
+      const row=reply.data;
+      if(reply.status!==201||!valid(row.id)||row.payment_transaction!==selected.id||row.type!==input.reason||
+        row.currency!==selected.currency||Number(money(row.amount_claimed))!==Number(amount)||
+        typeof row.reference!=='string'||!/^[A-Z0-9_-]{1,32}$/i.test(row.reference))throw Error('claim-check');
+      return row.reference;
     },
     async earnings(access:string,page:number,s:AbortSignal):Promise<Earnings>{
       if(!Number.isSafeInteger(page)||page<=0)throw Error('unavailable');
