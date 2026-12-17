@@ -94,7 +94,7 @@ test('archiving refuses reassignment and publication, never repeats an unconfirm
 import {downloadResource} from '../src/services/attachment.ts';
 const video={...item,file_url:'/api/media/signature/clip.mp4'};
 test('resource preview checks detail and uses a credential-free signed download',async()=>{
-  const {session,calls,stored}=await setup(profile,[200,profile],[200,[video]],[200,video]);
+  const {session,calls,stored}=await setup(profile,[200,profile],[200,[video]],[200,profile],[200,video]);
   await session.openLibrary();
   const file=await session.resourceFile(1,(url,origin,s)=>downloadResource(url,origin,s,async(path,opts)=>{
     assert.equal(path,origin+video.file_url);
@@ -107,8 +107,8 @@ test('resource preview checks detail and uses a credential-free signed download'
   assert.doesNotMatch(stored()+JSON.stringify(session.snapshot()),/signature/);
 });
 test('changed, reassigned or archived content is never downloaded',async()=>{
-  for(const change of [{created_by:5},{is_active:false},{id:8},{content_type:'IMAGE'},{updated_at:'2026-12-14T02:00:00Z'}]){
-    const {session}=await setup(profile,[200,profile],[200,[video]],[200,{...video,...change}]);
+  for(const change of [{created_by:5},{is_active:false},{is_published:true},{title:'Changed'},{id:8},{content_type:'IMAGE'},{updated_at:'2026-12-14T02:00:00Z'}]){
+    const {session}=await setup(profile,[200,profile],[200,[video]],[200,profile],[200,{...video,...change}]);
     await session.openLibrary();
     let downloaded=false;
     await assert.rejects(session.resourceFile(1,async()=>{downloaded=true},new AbortController().signal));
@@ -117,7 +117,7 @@ test('changed, reassigned or archived content is never downloaded',async()=>{
 });
 test('wrong format or lock during resource opening clears bytes',async()=>{
   for(const lock of [true,false]){
-    const {session}=await setup(profile,[200,profile],[200,[video]],[200,video]);
+    const {session}=await setup(profile,[200,profile],[200,[video]],[200,profile],[200,video]);
     await session.openLibrary();
     const bytes=new Uint8Array([8]);
     await assert.rejects(session.resourceFile(1,async()=>{
@@ -187,4 +187,42 @@ test('local media cannot be transmitted by the draft API even if navigation is b
     await assert.rejects(api.draft('demo',2,{kind,title:'Test',description:'',file},new AbortController().signal),/local-preview/);
   }
   assert.equal(sent,0);
+});
+test('a revoked approval, foreign session or denied profile stops before any file or detail access',async()=>{
+  for(const role of ['PROFESSIONAL','VOLUNTEER']){
+    const owner={...profile,role,volunteer_application_stage:role==='VOLUNTEER'?'VALIDATED':null};
+    const changes=[[401,{}],[403,{}],[200,{...owner,id:9}],[200,{...owner,user_id:3}],
+      [200,{...owner,role:'PATIENT'}],[200,{...owner,certification_status:'PENDING'}],
+      [200,{...owner,certification_status:'REJECTED'}]];
+    if(role==='VOLUNTEER')changes.push([200,{...owner,volunteer_application_stage:'INTERVIEW'}]);
+    for(const response of changes){
+      const {session,calls}=await setup(owner,[200,owner],[200,[video]],response);
+      await session.openLibrary();
+      let downloaded=false;
+      await assert.rejects(session.resourceFile(1,async()=>{downloaded=true},new AbortController().signal),/denied/);
+      assert.equal(downloaded,false);
+      assert.equal(session.snapshot().step,'locked');
+      assert.match(calls.at(-1).path,/pro\/profile\/$/);
+      assert.equal(calls.length,4);
+    }
+  }
+});
+test('both approved roles save only unpublished drafts, even with extra visibility input',async()=>{
+  for(const role of ['PROFESSIONAL','VOLUNTEER']){
+    const owner={...profile,role,volunteer_application_stage:role==='VOLUNTEER'?'VALIDATED':null};
+    const {session,calls}=await setup(owner,[200,owner],[200,[]],[200,owner],[201,item]);
+    await session.openLibrary();
+    await session.saveDraft({...draft,is_published:true,published:true,created_by:999,is_active:true});
+    const body=JSON.parse(calls.at(-1).body);
+    assert.deepEqual(body,{title:draft.title,description:draft.description,content_type:'VIDEO',is_published:false,url:draft.video});
+  }
+});
+test('lost approval prevents all library changes even with the original list still displayed',async()=>{
+  for(const action of [s=>s.saveDraft(draft),s=>s.archiveResource(1),s=>s.unpublish(2)]){
+    const {session,calls}=await setup(profile,[200,profile],[200,[item,{...item,id:2,is_published:true}]],[200,{...profile,certification_status:'REJECTED'}]);
+    await session.openLibrary();
+    await assert.rejects(action(session),/denied/);
+    assert.equal(session.snapshot().library,undefined);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
 });

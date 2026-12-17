@@ -593,6 +593,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       const row=status===200&&resource(data,user);
       const path=data?.file_url||data?.file;
       if(!row||!row.active||row.id!==base.id||row.kind!==base.kind||row.stamp!==base.stamp||
+        row.published!==base.published||row.title!==base.title||row.description!==base.description||
         typeof path!=='string'||s.aborted)throw Error('denied');
       return load(path,origin,s);
     },

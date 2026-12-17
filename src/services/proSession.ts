@@ -601,7 +601,20 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     const saved=JSON.parse((await serial(vault.read))??'null');
     if(!allowed()||!token(saved?.access)||saved.userId!==identity.userId||saved.profileId!==identity.profileId)
       throw Error('denied');
-    const file=await api.resourceFile(saved.access,identity.userId,row,s,load);
+    // Keep the current library mounted during this check. A full refresh replaces it.
+    const profile=await api.profile(saved.access,s);
+    if(!allowed())throw Error('denied');
+    if(profile.status===401||profile.status===403){lock();throw Error('denied');}
+    if(profile.status!==200)throw Error('unavailable');
+    const account=profile.data;
+    if(account.id!==identity.profileId||account.user_id!==identity.userId||account.role!==identity.role||
+      applicationOf(account,identity.role).status!=='approved'){
+      lock();throw Error('denied');
+    }
+    const file=await api.resourceFile(saved.access,identity.userId,row,s,(path,origin,signal)=>{
+      if(!allowed())throw Error('denied');
+      return load(path,origin,signal);
+    });
     const kind=row.kind==='PODCAST'?'AUDIO':row.kind;
     const matches=kind==='DOCUMENT'?['text/plain','application/pdf'].includes(file.mime):file.mime.startsWith(kind.toLowerCase()+'/');
     if(!allowed()||!matches){file.bytes.fill(0);throw Error('denied');}
