@@ -104,3 +104,30 @@ const onTable = (base: ThemeColors, surface: string): ThemeColors => ({
 
 export const lightTableColors: ThemeColors = onTable(lightColors, '#3D3270');
 export const darkTableColors: ThemeColors = onTable(darkColors, '#2E2757');
+
+/** Couleurs du logo d'origine. Ne pas les aligner sur le thème : le logo ne change pas. */
+export const logoPalette = {
+  violet: '#8064C3',
+  lilac: '#9A8FDB',
+  orchid: '#DE9BC8',
+  sky: '#ACCFF3',
+  rose: '#FFB2C0',
+  roseDrop: '#F7B2C0',
+  roseDot: '#FCBFC9',
+  white: '#FFFFFF',
+} as const;
+
+/** Objets posés sur la table. Identiques de jour et de nuit. */
+export const deskColors = {
+  white: '#FFFFFF',
+  sheet: '#F4F1FD',
+  lavender: '#D9D0F7',
+  lilac: '#B9ABF0',
+  violet: '#5A43C4',
+  violetDeep: '#3B2596',
+  mango: '#FFB441',
+  ink: '#241F35',
+  tea: '#B86A38',
+  teaLight: '#F3C9A0',
+  shadow: '#120A2B',
+} as const;
