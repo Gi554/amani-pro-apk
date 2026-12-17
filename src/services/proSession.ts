@@ -1,0 +1,175 @@
+import type {createProApi, Reply} from '../api/proApi';
+
+type Role = 'PROFESSIONAL' | 'VOLUNTEER';
+type Identity = {userId:number; profileId:number; role:Role};
+type Pair = {access:string; refresh:string};
+type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
+type State = {step:'loading'|'login'|'locked'|'clear-failed'} | {step:'code'; purpose:Purpose}
+  | {step:'verified'; identity:Identity; approved:boolean};
+type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
+const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
+const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
+function identity(userId:unknown,profileId:unknown,role:unknown):Identity {
+  if (!id(userId)||!id(profileId)||(role!=='PROFESSIONAL'&&role!=='VOLUNTEER')) throw Error('denied');
+  return {userId,profileId,role};
+}
+function checkStatus(reply:Reply, invalid:string){
+  if (reply.status===429) throw Error('limited');
+  if (reply.status===403) throw Error('denied');
+  if ([400,401,404].includes(reply.status)) throw Error(invalid);
+  if (reply.status!==200) throw Error('unavailable');
+}
+
+export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault,
+  authenticate:()=>Promise<boolean>,foreground:()=>boolean){
+  let state:State={step:'loading'};
+  let email='';
+  let request:AbortController|undefined;
+  let clearing:Promise<void>|undefined;
+  let saving=false;
+  const listeners=new Set<()=>void>();
+  function update(next:State){
+    state=next;
+    for(const notify of listeners)notify();
+  }
+  // A late secure write must finish before logout erases it or another account is opened.
+  let storage=Promise.resolve();
+  function serial<T>(job:()=>Promise<T>){
+    const task=storage.then(job);
+    storage=task.then(()=>{},()=>{});
+    return task;
+  }
+  function current(s:AbortSignal){
+    if(s.aborted||!foreground())throw Error('cancelled');
+  }
+  function invalidate(){
+    request?.abort();
+    request=undefined;
+  }
+  async function run(job:(signal:AbortSignal)=>Promise<void>){
+    if(request||clearing)throw Error('busy');
+    const c=new AbortController();
+    request=c;
+    try{current(c.signal);await job(c.signal);}
+    finally{if(request===c)request=undefined;}
+  }
+  function lock(){
+    invalidate();
+    if(state.step==='verified'||(saving&&!clearing))update({step:'locked'});
+  }
+  async function logout(){
+    if(clearing)return clearing;
+    invalidate();
+    email='';
+    clearing=serial(vault.clear);
+    update({step:'locked'});
+    try{await clearing;update({step:'login'});}
+    catch{update({step:'clear-failed'});throw Error('storage');}
+    finally{clearing=undefined;}
+  }
+  function restore(){
+    return run(async s=>{
+      if(state.step!=='loading')return;
+      const saved=await serial(vault.read);
+      current(s);
+      update({step:saved===null?'login':'locked'});
+    });
+  }
+  function login(address:string,password:string){
+    return run(async s=>{
+      if(state.step!=='login')throw Error('denied');
+      const normalized=address.trim().toLowerCase();
+      if(!normalized||!password)throw Error('credentials');
+      const reply=await api.login(normalized,password,s);
+      current(s);
+      const activation=reply.status===403&&reply.data.verification_required===true;
+      if(!activation){
+        checkStatus(reply,'credentials');
+        if(reply.data['2fa_required']!==true)throw Error('unavailable');
+      }
+      const account=reply.data.email;
+      if(typeof account!=='string'||account.trim().toLowerCase()!==normalized)throw Error('denied');
+      email=normalized;
+      update({step:'code',purpose:activation?'ACCOUNT_VERIFICATION':'LOGIN_2FA'});
+    });
+  }
+  function resend(){
+    return run(async s=>{
+      if(state.step!=='code'||state.purpose!=='ACCOUNT_VERIFICATION')throw Error('denied');
+      const reply=await api.resendActivation(email,s);
+      current(s);
+      checkStatus(reply,'unavailable');
+      if(typeof reply.data.message!=='string'||!reply.data.message.trim()||reply.data.error)throw Error('unavailable');
+    });
+  }
+  async function validate(pair:Pair,s:AbortSignal,expected?:Identity){
+    let profile=await api.profile(pair.access,s);
+    current(s);
+    if(expected&&profile.status===401){
+      const renewed=await api.renew(pair.refresh,s);
+      current(s);
+      checkStatus(renewed,'denied');
+      const {access,refresh}=renewed.data;
+      if(!token(access)||(refresh!==undefined&&!token(refresh)))throw Error('unavailable');
+      pair={access,refresh:refresh??pair.refresh};
+      profile=await api.profile(access,s);
+      current(s);
+    }
+    checkStatus(profile,'denied');
+    const data=profile.data;
+    const account=identity(data.user_id,data.id,data.role);
+    if(expected ? (account.userId!==expected.userId||account.profileId!==expected.profileId||account.role!==expected.role)
+      : (typeof data.email!=='string'||data.email.trim().toLowerCase()!==email))throw Error('denied');
+    await serial(async()=>{
+      current(s);
+      saving=true;
+      try{await vault.write(JSON.stringify({...pair,...account}));}
+      finally{saving=false;}
+    });
+    current(s);
+    email='';
+    update({step:'verified',identity:account,approved:data.certification_status==='APPROVED'});
+  }
+  function verify(input:string){
+    return run(async s=>{
+      if(state.step!=='code'||!email)throw Error('denied');
+      const code=input.trim();
+      if(!/^\d{6}$/.test(code))throw Error('code');
+      const reply=await api.verify(email,state.purpose,code,s);
+      current(s);
+      checkStatus(reply,'code');
+      // OTP is single-use. A profile failure requires a fresh sign-in.
+      const {access,refresh}=reply.data;
+      try{
+        if(!token(access)||!token(refresh))throw Error('unavailable');
+        await validate({access,refresh},s);
+      }catch(error){
+        if(!s.aborted){email='';update({step:'login'});}
+        throw error;
+      }
+    });
+  }
+  function unlock(){
+    return run(async s=>{
+      if(state.step!=='locked')throw Error('denied');
+      if(!await authenticate())throw Error('locked');
+      current(s);
+      const raw=await serial(vault.read);
+      current(s);
+      try{
+        const value=JSON.parse(raw??'null');
+        if(!token(value?.access)||!token(value?.refresh))throw Error('denied');
+        const expected=identity(value.userId,value.profileId,value.role);
+        await validate({access:value.access,refresh:value.refresh},s,expected);
+      }catch(error){
+        if(!s.aborted&&(error instanceof SyntaxError||error instanceof Error&&error.message==='denied')){
+          await logout();
+          throw Error('denied');
+        }
+        throw error;
+      }
+    });
+  }
+  return {login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+    subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
+}

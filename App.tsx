@@ -1,33 +1,121 @@
-import {ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
+import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
+import {AppState, Button, ScrollView, StatusBar, StyleSheet, Text, TextInput, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import {session} from './src/navigation/proRuntime';
 
-// The first build is intentionally offline until the professional role is verified.
-export default function App() {
-  return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.page}>
-        <StatusBar barStyle="dark-content" />
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.brand}>Amani Pro</Text>
-          <View style={styles.intro}>
-            <Text accessibilityRole="header" style={styles.title}>Votre espace professionnel</Text>
-            <Text style={styles.body}>
-              Cette version de test ne permet pas encore de se connecter ni de consulter les dossiers.
-            </Text>
-          </View>
-          <Text style={styles.label}>Préversion hors ligne</Text>
-        </ScrollView>
-      </SafeAreaView>
-    </SafeAreaProvider>
-  );
+const errors:Record<string,string>={
+  credentials:'Vérifiez votre adresse et votre mot de passe.',
+  code:'Code incorrect ou expiré. Vérifiez le code ou recommencez la connexion.',
+  denied:'Accès professionnel refusé. Vérifiez votre compte.',
+  limited:'Trop de tentatives. Patientez avant de réessayer.',
+  offline:'Connexion indisponible. Vérifiez votre réseau.',
+  timeout:'Le serveur met trop de temps à répondre.',
+  locked:'Déverrouillage annulé ou indisponible. Vous pouvez vous reconnecter.',
+  storage:'Impossible de confirmer la déconnexion. Réessayez avant de changer de compte.',
+};
+
+// Temporary integration surface while the dedicated screens are being designed.
+export default function App(){
+  const state=useSyncExternalStore(session.subscribe,session.snapshot);
+  const [email,setEmail]=useState('');
+  const [password,setPassword]=useState('');
+  const [code,setCode]=useState('');
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [visible,setVisible]=useState(AppState.currentState==='active');
+  const sequence=useRef(0);
+
+  async function perform(action:()=>Promise<void>,success='',fallback=''){
+    const version=++sequence.current;
+    setBusy(true);setNotice('');
+    try{
+      await action();
+      if(version===sequence.current)setNotice(success);
+    }catch(error){
+      if(version===sequence.current){
+        const reason=error instanceof Error?error.message:'';
+        setNotice(fallback||errors[reason]||'Vérification impossible. Réessayez dans un instant.');
+      }
+    }finally{
+      if(version===sequence.current)setBusy(false);
+    }
+  }
+  useEffect(()=>{
+    function change(value:string|null|undefined){
+      const active=value==='active';
+      setVisible(active);
+      if(!active){
+        sequence.current++;
+        session.lock();
+        setBusy(false);setNotice('');setPassword('');setCode('');setEmail('');
+      }else if(session.snapshot().step==='loading'){
+        void perform(session.restore);
+      }
+    }
+    const sub=AppState.addEventListener('change',change);
+    change(AppState.currentState);
+    return ()=>{sub.remove();sequence.current++;session.lock();};
+  },[]);
+  function logout(){
+    setPassword('');setCode('');setEmail('');
+    void perform(session.logout,'',errors.storage);
+  }
+  const button=(title:string,onPress:()=>void)=>
+    <Button title={title} color="#174D43" disabled={busy} onPress={onPress}/>;
+
+  return <SafeAreaProvider><SafeAreaView style={styles.page}>
+    <StatusBar barStyle="dark-content"/>
+    {visible&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
+      <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
+      {state.step==='loading'&&!busy&&button('Réessayer',()=>void perform(session.restore))}
+      {state.step==='login'&&<>
+        <Text style={styles.title}>Connexion professionnelle</Text>
+        <TextInput style={styles.input} accessibilityLabel="Adresse e-mail" placeholder="Adresse e-mail"
+          keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email}
+          editable={!busy} onChangeText={setEmail}/>
+        <TextInput style={styles.input} accessibilityLabel="Mot de passe" placeholder="Mot de passe"
+          secureTextEntry autoComplete="off" value={password} editable={!busy} onChangeText={setPassword}/>
+        {button('Recevoir le code',()=>{
+          setPassword('');
+          void perform(()=>session.login(email,password).then(()=>setEmail('')));
+        })}
+      </>}
+      {state.step==='code'&&<>
+        <Text style={styles.title}>{state.purpose==='LOGIN_2FA'?'Confirmer la connexion':'Activer mon compte'}</Text>
+        <Text style={styles.text}>Saisissez les six chiffres reçus par e-mail.</Text>
+        <TextInput style={styles.input} accessibilityLabel="Code à six chiffres" keyboardType="number-pad"
+          secureTextEntry maxLength={6} editable={!busy} value={code} onChangeText={setCode}/>
+        {button('Valider',()=>{setCode('');void perform(()=>session.verify(code));})}
+        {state.purpose==='ACCOUNT_VERIFICATION'&&button('Renvoyer le code',()=>void perform(session.resend,'Nouveau code envoyé.'))}
+        {button('Recommencer la connexion',logout)}
+      </>}
+      {state.step==='clear-failed'&&<>
+        <Text style={styles.title}>Déconnexion incomplète</Text>
+        {button('Réessayer la déconnexion',logout)}
+      </>}
+      {state.step==='locked'&&<>
+        <Text style={styles.title}>Espace verrouillé</Text>
+        {button('Déverrouiller',()=>void perform(session.unlock))}
+        {button('Changer de compte',logout)}
+      </>}
+      {state.step==='verified'&&<View style={styles.section}>
+        <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
+        <Text style={styles.text}>{state.approved?'Profil validé.':'La validation du profil reste à vérifier.'}</Text>
+        <Text style={styles.text}>Le tableau de bord sera disponible dans une prochaine version.</Text>
+        {button('Se déconnecter',logout)}
+      </View>}
+      {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
+    </ScrollView>}
+  </SafeAreaView></SafeAreaProvider>;
 }
 
-const styles = StyleSheet.create({
-  page: {flex: 1, backgroundColor: '#FAF8F3'},
-  content: {flexGrow: 1, padding: 28, gap: 36},
-  brand: {fontSize: 24, fontWeight: '700', color: '#174D43'},
-  intro: {flex: 1, justifyContent: 'center', gap: 16},
-  title: {fontSize: 34, fontWeight: '700', color: '#173E36'},
-  body: {fontSize: 18, lineHeight: 28, color: '#374D49'},
-  label: {fontSize: 15, color: '#46615A'},
+const styles=StyleSheet.create({
+  page:{flex:1,backgroundColor:'#FAF8F3'},
+  content:{flexGrow:1,padding:28,gap:18,justifyContent:'center'},
+  section:{gap:18},
+  brand:{fontSize:30,fontWeight:'700',color:'#174D43'},
+  title:{fontSize:24,fontWeight:'700',color:'#173E36'},
+  text:{fontSize:17,lineHeight:25,color:'#374D49'},
+  input:{borderWidth:1,borderColor:'#46615A',borderRadius:12,padding:14,fontSize:17,color:'#173E36'},
 });

@@ -43,7 +43,7 @@ Lire les [règles de contribution](AGENTS.md) et la [recette croisée](docs/RECE
 
 ## Développement Android
 
-La première préversion affiche un écran provisoire hors ligne. Aucun compte ni dossier réel ne peut être ouvert. Le lot suivant porte sur la connexion et la vérification du rôle.
+La préversion permet de tester la connexion professionnelle, le code de vérification et le verrouillage Android avec un compte de test. L’interface de connexion est provisoire. Les dossiers et le tableau de bord restent à intégrer.
 
 Utiliser Node.js 26 et npm. Depuis la racine du dépôt, lancer les commandes suivantes.
 
