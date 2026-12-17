@@ -3,7 +3,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'modules/amani-voice/**'
+      - 'modules/**'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/check-permissions.mjs'
       - '.github/workflows/reader.yml'
 permissions:
   contents: read
@@ -28,5 +32,6 @@ jobs:
           java-version: '17'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install expo prebuild --platform android --no-install
-      - run: bash gradlew :amani-voice:compileDebugKotlin --no-daemon --max-workers=2
+      - run: bash gradlew :amani-voice:compileDebugKotlin :app:processReleaseMainManifest --no-daemon --max-workers=2
         working-directory: android
+      - run: node scripts/check-permissions.mjs

@@ -12,6 +12,9 @@ Prévoir deux téléphones et des comptes de test indépendants. Utiliser des id
 | Consultation | Joindre une séance puis recevoir un appel téléphonique | Écoute suspendue pendant l’interruption. Reprise volontaire si la séance est encore active. Micro et caméra coupés à la reprise. |
 | Détresse | Simuler localement deux prises en charge concurrentes | Un seul accusé confirmé. Aucun contact réel, aucune notification externe. |
 | Tarification | Comparer spécialiste, référent gratuit et référent payant | Contrôler le tarif proposé dans Patient et le profil Pro, sans transaction réelle. |
+| Ressources | Préparer un podcast fictif. Ouvrir le sélecteur, déverrouiller, annuler puis recommencer avec un fichier. | Même titre après retour. Écouter puis enregistrer et rouvrir le brouillon. Aucune publication ni lecture automatique. |
+| Ressources et comptes | Changer de compte pendant la sélection. Retirer ensuite l’accès au fichier. | Aucun transfert de saisie ou de fichier entre comptes. Le fichier inaccessible doit pouvoir être remplacé. |
+| Permissions | Sur installation neuve, refuser le micro puis la caméra. Réessayer après autorisation. | Aucun accès à la galerie entière. Aucun accès caméra en audio. Vérifier l’arrêt des capteurs au verrouillage. |
 | Session | Changer de compte pendant une requête puis recevoir sa réponse tardive | Les données du compte précédent ne sont jamais réaffichées. |
 
 Consigner la version, le modèle, Android, le réseau et le résultat de chaque essai. Séparer les simulations des essais réels. Ces scénarios constituent le plan de recette et restent à exécuter.
