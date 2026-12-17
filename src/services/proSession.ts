@@ -492,6 +492,31 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     void connect();
     return stop;
   }
+  async function audio(message:string,create:typeof import('./attachment').createAttachment,s:AbortSignal){
+    if(state.step!=='verified'||!state.approved||!state.chat)throw Error('denied');
+    const {identity,chat}=state;
+    const allowed=()=>state.step==='verified'&&state.approved&&state.identity.userId===identity.userId&&
+      state.chat?.thread.id===chat.thread.id&&state.chat.messages.some(item=>item.id===message&&item.audio);
+    current(s);
+    if(!allowed())throw Error('denied');
+    const saved=JSON.parse((await serial(vault.read))??'null');
+    current(s);
+    if(!allowed()||!token(saved?.access)||saved.userId!==identity.userId||saved.profileId!==identity.profileId)
+      throw Error('denied');
+    let linked=false;
+    for(let page=1;page<=100;page++){
+      const links=await api.links(saved.access,identity.profileId,page,s);
+      current(s);
+      if(links.rows.some(row=>!row.pending&&row.user===chat.thread.peer)){linked=true;break;}
+      if(!links.more)break;
+    }
+    if(!linked||!allowed())throw Error('chat-access');
+    const file=await api.audioFile(saved.access,chat.thread.id,message,s,create);
+    if(!allowed()||!foreground()||s.aborted||!file.mime.startsWith('audio/')){
+      file.bytes.fill(0);throw Error('denied');
+    }
+    return file.bytes;
+  }
   function openInbox(page=1){
     return work(async(access,previous,s)=>({inbox:await api.inbox(access,previous.identity.userId,page,s)}));
   }
@@ -624,6 +649,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
