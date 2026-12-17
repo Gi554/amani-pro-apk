@@ -1,3 +1,5 @@
+import {File} from 'expo-file-system';
+import {evidencePart,evidenceTypes} from './src/services/registration';
 import {RegistrationForm} from './src/navigation/RegistrationForm';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {AppState, Button, ScrollView, StatusBar, StyleSheet, Text, TextInput, View} from 'react-native';
@@ -5,6 +7,11 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
 const errors:Record<string,string>={
+  title:'Indiquez un intitulé de 2 à 100 caractères, sans lien ni point.',
+  list:'La liste des pièces est indisponible. Actualisez le dossier avant de déposer un justificatif.',
+  duplicate:'Une pièce porte déjà ce nom. Vérifiez la liste avant tout nouvel envoi.',
+  expired:'Session expirée. Déverrouillez votre dossier pour vérifier les pièces reçues.',
+  unconfirmed:'Envoi non confirmé. Vérifiez les pièces reçues après déverrouillage avant de réessayer.',
   phone:'Vérifiez le numéro et son indicatif, de 9 à 15 chiffres.',
   name:'Indiquez entre 2 et 150 caractères pour chaque nom et prénom.',
   gender:'Sélectionnez une valeur pour le genre.',
@@ -43,6 +50,30 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
+  const [draft,setDraft]=useState<{owner:string;file:File;title:string}>();
+  const picker=useRef(0);
+  const owner=state.step==='verified'?JSON.stringify(state.identity):'';
+  // Android can lock the session while its system file picker is open.
+  useEffect(()=>{
+    if(state.step!=='verified'&&state.step!=='locked'){
+      picker.current++;
+      setDraft(undefined);
+    }
+  },[state.step]);
+  async function pickDocument(){
+    const attempt=++picker.current;
+    setNotice('');
+    setDraft(undefined);
+    try{
+      const result=await File.pickFileAsync({mimeTypes:evidenceTypes});
+      if(result.canceled||picker.current!==attempt)return;
+      evidencePart(result.result);
+      setDraft({owner,file:result.result,title:''});
+    }catch{
+      if(picker.current===attempt)setNotice(errors.document!);
+    }
+  }
+
   async function perform(action:()=>Promise<void>,success='',fallback=''){
     const version=++sequence.current;
     setBusy(true);setNotice('');
@@ -75,6 +106,8 @@ export default function App(){
     return ()=>{sub.remove();sequence.current++;session.lock();};
   },[]);
   function logout(){
+    picker.current++;
+    setDraft(undefined);
     setPassword('');setConfirmation('');setCode('');setEmail('');
     setRegistering(false);
     void perform(session.logout,'',errors.storage);
@@ -156,6 +189,21 @@ export default function App(){
           state.application.documents.length===0?<Text style={styles.text}>Aucun justificatif enregistré.</Text>:
           state.application.documents.map(item=><Text style={styles.text} key={item.id}>{item.title}</Text>)}
         {button('Actualiser le dossier',()=>void perform(session.refresh))}
+        {state.application.documents!==null&&<>
+          <Text style={styles.text}>Version de test. Utilisez uniquement des pièces fictives, de 10 Mo maximum.</Text>
+          {draft&&draft.owner===owner?<>
+            <Text style={styles.text}>{draft.file.name}</Text>
+            <TextInput accessibilityLabel="Intitulé du justificatif" placeholder="Intitulé du justificatif"
+              style={styles.input} editable={!busy} value={draft.title} maxLength={100}
+              onChangeText={title=>setDraft({...draft,title})}/>
+            {button('Envoyer ce justificatif',()=>void perform(async()=>{
+              const file=evidencePart(draft.file);
+              await session.addDocument(draft.title,file);
+              setDraft(undefined);
+            },'Justificatif reçu.'))}
+            {button('Annuler le dépôt',()=>{setDraft(undefined);setNotice('');})}
+          </>:button('Ajouter un justificatif',()=>void pickDocument())}
+        </>}
         {button('Se déconnecter',logout)}
       </View>}
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
