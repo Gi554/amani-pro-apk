@@ -5,13 +5,13 @@ import { radii, spacing, TableSurface, useTheme } from '../../theme';
 import { IconButton } from '../actions/IconButton';
 import { AmaniMark } from '../brand/AmaniMark';
 import { ProText } from '../text/ProText';
-import { ClosedNotebook, Cup, Glasses } from './objects';
+import { ClosedNotebook, Cup, Glasses, Phone } from './objects';
 
 export interface DeskHeaderProps {
   title: string;
   summary?: string;
   /** Objet posé au bord de la table. */
-  object?: 'cup' | 'notebook' | 'glasses';
+  object?: 'cup' | 'notebook' | 'glasses' | 'phone';
   onOpenAlerts?: () => void;
 }
 
@@ -51,8 +51,10 @@ function Header({ title, summary, object = 'cup', onOpenAlerts }: DeskHeaderProp
               <Cup x={60} y={62} scale={0.95} rotate={-18} />
             ) : object === 'notebook' ? (
               <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />
-            ) : (
+            ) : object === 'glasses' ? (
               <Glasses x={56} y={62} scale={0.86} rotate={-14} />
+            ) : (
+              <Phone face="call" x={58} y={78} scale={0.8} rotate={-12} />
             )}
           </Svg>
         </View>
