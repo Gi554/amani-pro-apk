@@ -1,4 +1,4 @@
-import type {prepareRegistration} from './registration';
+import type {prepareRegistration,evidencePart} from './registration';
 import type {createProApi, Reply} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
@@ -230,6 +230,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     registering=undefined;
     const application=applicationOf(data,account.role);
     update({step:'verified',identity:account,approved:application.status==='approved',application});
+    return pair.access;
   }
   function verify(input:string){
     return run(async s=>{
@@ -278,7 +279,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       const expected=identity(value.userId,value.profileId,value.role);
       if(account&&(account.userId!==expected.userId||account.profileId!==expected.profileId||account.role!==expected.role))
         throw Error('denied');
-      await validate({access:value.access,refresh:value.refresh},s,expected);
+      return await validate({access:value.access,refresh:value.refresh},s,expected);
     }catch(error){
       if(!s.aborted&&(error instanceof SyntaxError||error instanceof Error&&error.message==='denied')){
         await logout();
@@ -287,6 +288,41 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       throw error;
     }
   }
-  return {refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  function addDocument(label:string,file:ReturnType<typeof evidencePart>){
+    return run(async s=>{
+      if(state.step!=='verified')throw Error('denied');
+      const name=label.normalize('NFC').trim().replace(/ +/g,' ');
+      if(name.length<2||name.length>100||!/^[\p{L}\p{M}\p{N} ’'(),_-]+$/u.test(name))throw Error('title');
+      // Check the current account and remote list before every attempt. Never replay a POST.
+      const access=await loadSaved(s,state.identity);
+      current(s);
+      const list=state.application.documents;
+      if(!list)throw Error('list');
+      if(list.some(d=>d.title.normalize('NFC').trim().replace(/ +/g,' ').toLowerCase()===name.toLowerCase()))
+        throw Error('duplicate');
+      const body=new FormData();
+      body.append('name',name);
+      body.append('document',file as unknown as Blob);
+      let reply:Reply;
+      try{reply=await api.addDocument(access,body,s);}
+      catch{
+        current(s);
+        update({step:'locked'});
+        throw Error('unconfirmed');
+      }
+      current(s);
+      if(reply.status===403){await logout();throw Error('denied');}
+      if(reply.status===401){update({step:'locked'});throw Error('expired');}
+      if(reply.status===429)throw Error('limited');
+      if([400,413,415].includes(reply.status))throw Error('document');
+      const item=documents([reply.data])?.[0];
+      if(reply.status!==201||!item||reply.data.name!==name||list.some(d=>d.id===item.id)){
+        update({step:'locked'});
+        throw Error('unconfirmed');
+      }
+      update({...state,application:{...state.application,documents:[item,...list]}});
+    });
+  }
+  return {addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

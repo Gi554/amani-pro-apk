@@ -36,6 +36,8 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    addDocument: (access:string,body:FormData,s:AbortSignal) =>
+      request('/api/pro/certifications/',s,body,access),
     register: (role:'PROFESSIONAL'|'VOLUNTEER',body:FormData,s:AbortSignal) =>
       request(role==='VOLUNTEER'?'/api/volunteer/register/':'/api/pro/register/',s,body),
     forgot: (email:string,s:AbortSignal) => request('/api/forgot-password/',s,{email}),
