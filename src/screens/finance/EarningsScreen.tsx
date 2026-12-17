@@ -16,13 +16,14 @@ import {
   dateName,
   monthName,
   shares,
-  unit,
   type Earnings,
   type MonthSummary,
   type Operation,
   type Wallet,
   type WalletPart,
 } from './financeRules';
+import { Money } from './Money';
+import { wholeAmount } from './withdrawalRules';
 
 export interface EarningsScreenProps {
   /** `undefined` tant que rien n'a été lu. */
@@ -31,16 +32,21 @@ export interface EarningsScreenProps {
   error?: FinanceError;
   onOpenPage: (page: number) => void;
   onOpenClaims: () => void;
+  /** Ouvre la demande de retrait. Absent : aucun retrait n'est proposé. */
+  onWithdraw?: () => void;
+  onOpenWithdrawals?: () => void;
   onBack: () => void;
 }
 
-/** Solde, honoraires du mois et opérations. Lecture seule : rien ici ne déplace d'argent. */
+/** Solde, honoraires du mois et opérations. */
 export function EarningsScreen({
   earnings,
   refreshing = false,
   error,
   onOpenPage,
   onOpenClaims,
+  onWithdraw,
+  onOpenWithdrawals,
   onBack,
 }: EarningsScreenProps) {
   const refresh = () => onOpenPage(earnings?.page ?? 1);
@@ -63,7 +69,16 @@ export function EarningsScreen({
       {first ? (
         <>
           {earnings.wallet ? (
-            <Balance wallet={earnings.wallet} />
+            <>
+              <Balance wallet={earnings.wallet} />
+              {onWithdraw ? (
+                <Button
+                  label="Demander un retrait"
+                  disabled={refreshing || !!error || wholeAmount(earnings.wallet.available) === 0}
+                  onPress={onWithdraw}
+                />
+              ) : null}
+            </>
           ) : (
             <Notice title="Solde non lu" message="Cela ne veut pas dire qu’il est à zéro. Actualisez la page." />
           )}
@@ -82,6 +97,14 @@ export function EarningsScreen({
         <Loading label="Lecture de vos revenus" />
       )}
       <View>
+        {onOpenWithdrawals ? (
+          <MenuRow
+            icon="send"
+            label="Mes retraits"
+            detail="Demandes et versements"
+            onPress={onOpenWithdrawals}
+          />
+        ) : null}
         <MenuRow
           icon="talk"
           label="Mes réclamations"
@@ -110,32 +133,13 @@ const partColor: Record<WalletPart, keyof ThemeColors> = {
 
 function Balance({ wallet }: { wallet: Wallet }) {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
   const available = amount(wallet.available, wallet.currency);
   const parts = shares(wallet);
-  // Un grand montant ou un grand texte doit tenir dans la page.
-  const variant =
-    fontScale > 1.3 ? 'title' : wallet.available.length <= 6 ? 'figure' : 'alert';
-  const end = available.length - unit(wallet.currency).length - 1;
   return (
     <View style={{ gap: spacing.md }}>
       <View accessible accessibilityLabel={`Disponible, ${available}`}>
         <ProText color="inkMuted">{partText.available.label}</ProText>
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            alignItems: 'baseline',
-            columnGap: spacing.xs,
-          }}
-        >
-          <ProText variant={variant} accessibilityRole="text">
-            {available.slice(0, end)}
-          </ProText>
-          <ProText variant="heading" accessibilityRole="text">
-            {unit(wallet.currency)}
-          </ProText>
-        </View>
+        <Money hero value={wallet.available} currency={wallet.currency} />
       </View>
       {parts.length > 1 ? (
         <View
