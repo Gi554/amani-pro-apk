@@ -1,0 +1,79 @@
+import {useState} from 'react';
+import {Button,Text,TextInput,View} from 'react-native';
+import type {Library,ResourceDraft,Resource} from '../api/proApi';
+import {describeAttachment} from '../services/messaging';
+import {useVoiceRecorder} from './useVoiceRecorder';
+import type {File} from 'expo-file-system';
+
+type Props={data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
+  save:(input:ResourceDraft)=>Promise<boolean>};
+export function ResourcePanel({data,file,busy,load,pick,remove,save}:Props){
+  const [title,setTitle]=useState('');
+  const [description,setDescription]=useState('');
+  const [video,setVideo]=useState('');
+  const [editing,edit]=useState<Resource>();
+  const [preview,check]=useState(false);
+  const [podcast,toggle]=useState(false);
+  const [problem,warn]=useState('');
+  const recorder=useVoiceRecorder();
+  const voice=recorder?.state.phase==='ready';
+  const recording=recorder?.state.phase==='recording';
+  const upload=file?describeAttachment(file):undefined;
+  const type=voice?'AUDIO':upload?.kind;
+  const kind=editing?.kind??(type==='AUDIO'&&podcast?'PODCAST':type==='FILE'?'DOCUMENT':type??'VIDEO');
+  const button=(label:string,action:()=>void)=><Button title={label} onPress={action} color="#174D43" disabled={busy}/>;
+  function reset(row?:Resource){
+    setTitle(row?.title??'');setDescription(row?.description??'');edit(row);
+    setVideo('');check(false);warn('');remove();void recorder?.cancel();
+  }
+  function submit(){
+    const draft={title,description,kind};
+    const send=async(input:ResourceDraft)=>{const ok=await save(input);if(ok)reset();return ok;};
+    if(editing)void send({...draft,id:editing.id});
+    else if(voice)void recorder?.sendConfirmed(clip=>send({...draft,file:describeAttachment(clip)}));
+    else void send({...draft,file:upload,video:upload?undefined:video});
+  }
+  return <View style={{gap:10}}>
+    {button('Mes ressources',load)}
+    {file&&!data&&<Text>Fichier sélectionné. Ouvrez Mes ressources pour préparer le brouillon.</Text>}
+    {data&&<>
+      <Text>Utilisez uniquement des contenus fictifs, sans information personnelle.</Text>
+      {!data.rows.length&&<Text>Aucune ressource enregistrée.</Text>}
+      {data.rows.map(item=><View key={item.id}>
+        <Text>{item.title} · {item.published?(item.active?'Publié':'Inactif'):'Brouillon'}</Text>
+        {!item.published&&button('Modifier le titre et la description',()=>reset(item))}
+      </View>)}
+      {preview?<>
+        <Text accessibilityRole="header">Aperçu · {kind}</Text>
+        <Text>{title}</Text><Text>{description}</Text>
+        <Text>{file?.name??(voice?'Enregistrement vocal':video)}</Text>
+        {button('Enregistrer en brouillon',submit)}
+        {button('Corriger',()=>check(false))}
+      </>:<>
+        {!editing&&<>
+          {!recording&&!voice&&button(file?'Remplacer le fichier':'Choisir un fichier',pick)}
+          {file&&<><Text>{file.name} · {Math.ceil(file.size/1024)} Ko</Text>{button('Retirer le fichier',remove)}</>}
+          {!file&&!voice&&!recording&&<>
+            <TextInput value={video} onChangeText={setVideo} accessibilityLabel="Lien vidéo HTTPS" placeholder="Ou lien vidéo HTTPS"/>
+            {recorder&&button('Enregistrer un audio',()=>void recorder.start())}
+          </>}
+          {recording&&button('Arrêter',()=>void recorder?.finish())}
+          {voice&&<>
+            {button('Écouter ou mettre en pause',()=>void recorder?.monitor('toggle').catch(()=>warn('Lecture indisponible.')))}
+            {button('Supprimer cet enregistrement',()=>void recorder?.cancel())}
+          </>}
+          {recorder?.state.phase==='error'&&<Text>Micro indisponible ou autorisation refusée.</Text>}
+          {type==='AUDIO'&&button(podcast?'Podcast · passer en audio':'Audio · passer en podcast',()=>toggle(!podcast))}
+        </>}
+        <TextInput accessibilityLabel="Titre de la ressource" placeholder="Titre" value={title} onChangeText={setTitle} maxLength={255}/>
+        <TextInput accessibilityLabel="Description" placeholder="Description" value={description} onChangeText={setDescription} multiline/>
+        {button('Prévisualiser',()=>{
+          if(!title.trim()||recording||(!editing&&!file&&!voice&&!video.trim())){warn('Ajoutez un titre et un contenu.');return;}
+          warn('');check(true);
+        })}
+        {button('Annuler',()=>reset())}
+      </>}
+      {!!problem&&<Text>{problem}</Text>}
+    </>}
+  </View>;
+}

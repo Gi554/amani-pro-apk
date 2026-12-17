@@ -15,6 +15,7 @@ import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {NoticesPanel} from './src/navigation/NoticesPanel';
+import {ResourcePanel} from './src/navigation/ResourcePanel';
 import {EarningsPanel} from './src/navigation/EarningsPanel';
 import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -41,6 +42,9 @@ const errors:Record<string,string>={
   price:'Vérifiez les prix et leur devise. Deux décimales maximum.',
   promotion:'Le prix réduit doit être inférieur au tarif normal et la fin doit être à venir.',
   'notice-check':'Lecture non confirmée. Actualisez les notifications.',
+  'draft-invalid':'Vérifiez le titre, le fichier ou le lien vidéo HTTPS.',
+  'draft-conflict':'Ressource modifiée ou indisponible. Rechargez vos ressources.',
+  'draft-check':'Enregistrement incertain. Vérifiez les brouillons avant de réessayer.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -121,6 +125,16 @@ export default function App(){
     return ()=>back.remove();
   },[state,section,busy,room,tab]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
+  const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
+  async function pickResource(){
+    const attempt=++picker.current;
+    try{
+      const result=await File.pickFileAsync({mimeTypes:attachmentTypes});
+      if(result.canceled||attempt!==picker.current)return;
+      describeAttachment(result.result);
+      chooseResource({owner,file:result.result});
+    }catch{if(attempt===picker.current)setNotice('Vérifiez le format ou la taille du fichier.');}
+  }
   const picker=useRef(0);
   async function attach(thread:string){
     const attempt=++picker.current;
@@ -138,7 +152,7 @@ export default function App(){
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'&&state.step!=='locked'){
-      show('home');setDrafts({});setTab('day');confirmReceipt(false);setAttachment(undefined);
+      show('home');chooseResource(undefined);setDrafts({});setTab('day');confirmReceipt(false);setAttachment(undefined);
       picker.current++;
       setDraft(undefined);
     }
@@ -355,6 +369,15 @@ export default function App(){
             done();
           },'Présentation enregistrée.')}/>}
         {tab==='space'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
+        {tab==='space'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
+          file={resourceFile?.owner===owner?resourceFile.file:undefined}
+          load={()=>void perform(session.openLibrary)} pick={()=>void pickResource()} remove={()=>chooseResource(undefined)}
+          save={async input=>{
+            if(session.snapshot()!==state)return false;
+            let saved=false;
+            await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
+            return saved;
+          }}/>}
         {tab==='space'&&section==='home'&&state.approved&&<EarningsPanel data={state.earnings} busy={busy}
           open={page=>void perform(()=>session.openEarnings(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
