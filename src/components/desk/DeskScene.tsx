@@ -105,6 +105,15 @@ const scenes = {
       <Pen x={308} y={130} scale={1} rotate={26} />
     </>
   ),
+  /** Le carnet fermé, sans tasse : elle est déjà en haut de la journée. */
+  calm: (
+    <>
+      <Sprig x={44} y={170} scale={0.85} rotate={-18} />
+      <ClosedNotebook x={190} y={112} scale={0.92} rotate={-8} />
+      <Pen x={292} y={118} scale={0.95} rotate={22} />
+      <Glasses x={358} y={84} scale={0.72} rotate={14} />
+    </>
+  ),
 } as const;
 
 export type DeskSceneName = keyof typeof scenes;
