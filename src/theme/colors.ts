@@ -129,5 +129,8 @@ export const deskColors = {
   ink: '#241F35',
   tea: '#B86A38',
   teaLight: '#F3C9A0',
+  straw: '#F7C774',
+  wood: '#8A4B2C',
+  woodDark: '#6F3920',
   shadow: '#120A2B',
 } as const;

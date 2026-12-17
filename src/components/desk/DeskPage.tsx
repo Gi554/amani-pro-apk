@@ -9,8 +9,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PageSurface, radii, spacing, TableSurface, useTheme } from '../../theme';
-import { IconButton } from '../actions/IconButton';
 import { AmaniMark } from '../brand/AmaniMark';
+import { BackRow } from '../layout/BackRow';
+import { StepBar } from '../layout/StepBar';
 import { ProText } from '../text/ProText';
 import { DeskScene, type DeskSceneName } from './DeskScene';
 
@@ -19,23 +20,30 @@ export interface DeskPageProps {
   /** Affiche la flèche de retour. Sans elle, le logo et « Amani Pro » prennent sa place. */
   onBack?: () => void;
   backDisabled?: boolean;
+  /** À côté de la flèche de retour. */
+  heading?: string;
+  /** Avancement affiché en haut de la page, à partir de 1. */
+  step?: { current: number; total: number };
   children: ReactNode;
 }
 
 /** La table illustrée en haut, la page claire posée dessus. Défile et suit le clavier. */
-export function DeskPage({ scene, onBack, backDisabled, children }: DeskPageProps) {
+export function DeskPage({ step, children, ...desk }: DeskPageProps) {
   return (
     <TableSurface>
-      <Desk scene={scene} onBack={onBack} backDisabled={backDisabled}>
+      <Desk {...desk}>
         <PageSurface>
-          <Page>{children}</Page>
+          <Page>
+            {step ? <StepBar {...step} /> : null}
+            {children}
+          </Page>
         </PageSurface>
       </Desk>
     </TableSurface>
   );
 }
 
-function Desk({ scene, onBack, backDisabled, children }: DeskPageProps) {
+function Desk({ scene, onBack, backDisabled, heading, children }: Omit<DeskPageProps, 'step'>) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
@@ -56,10 +64,7 @@ function Desk({ scene, onBack, backDisabled, children }: DeskPageProps) {
       >
         <View style={{ minHeight: 56, justifyContent: 'center', paddingHorizontal: spacing.gutter }}>
           {onBack ? (
-            // L'icône s'aligne sur la marge, sa zone d'appui déborde.
-            <View style={{ marginLeft: -spacing.sm, alignSelf: 'flex-start' }}>
-              <IconButton icon="back" label="Retour" onPress={onBack} disabled={backDisabled} />
-            </View>
+            <BackRow onBack={onBack} disabled={backDisabled} heading={heading} />
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
               <AmaniMark />
