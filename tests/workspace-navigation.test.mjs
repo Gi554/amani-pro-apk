@@ -20,7 +20,7 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
@@ -153,10 +153,10 @@ test('space loads resources and notices separately and rejects disabled routes',
   }
   menu.onOpen('resources');await tick();
   assert.ok(screen('ResourcePanel'));
-  assert.equal(screen('NoticesPanel',false),undefined);
+  assert.equal(screen('NoticesScreen',false),undefined);
   screen('ResourcePanel').back();
   screen('SpaceScreen').onOpen('notices');await tick();
-  assert.ok(screen('NoticesPanel'));
+  assert.ok(screen('NoticesScreen'));
   assert.equal(screen('ResourcePanel',false),undefined);
   assert.deepEqual(calls,['library','notices']);
 });
@@ -245,10 +245,10 @@ test('notification settings open explicitly and return to a fresh inbox',async()
   const screen=app({openNotices:async()=>{calls.push('inbox')},noticePreferences:async key=>{calls.push(key)}});
   screen('Workspace').onSelect('space');
   screen('SpaceScreen').onOpen('notices');await tick();
-  screen('NoticesPanel').settings();await tick();
-  screen('NoticeSettings').open('messages');await tick();
-  screen('NoticeSettings').onBack();await tick();
-  assert.ok(screen('NoticesPanel'));
+  screen('NoticesScreen').onOpenSettings();await tick();
+  screen('NoticeSettingsScreen').onToggle('messages');await tick();
+  screen('NoticeSettingsScreen').onBack();await tick();
+  assert.ok(screen('NoticesScreen'));
   assert.deepEqual(calls,['inbox',undefined,'messages','inbox']);
 });
 test('a live arrival during refresh survives and an old center cannot navigate after account replacement',async()=>{
@@ -262,14 +262,30 @@ test('a live arrival during refresh survives and an old center cannot navigate a
   screen('SpaceScreen').onOpen('notices');
   arrive();finish();await tick();
   life.state.notices={items:[{id:1,target:'groups'},{id:2,target:'messages'}]};
-  const center=screen('NoticesPanel');
-  assert.equal(center.waiting,true);
-  center.visit(1);
-  center.visit(8);
+  const center=screen('NoticesScreen');
+  assert.equal(center.fresh,true);
+  center.onOpen(1);
+  center.onOpen(8);
   assert.deepEqual(calls,[]);
-  center.visit(2);await tick();
+  center.onOpen(2);await tick();
   assert.deepEqual(calls,['messages']);
   life.state.step='locked';
-  center.visit(2);await tick();
+  center.onOpen(2);await tick();
   assert.deepEqual(calls,['messages']);
+});
+test('the notice screen marks only a visible unread item on its original page',async()=>{
+  const life={},calls=[];
+  const screen=app({openNotices:async(page,id)=>{
+    calls.push([page,id]);
+    life.state.notices={page,items:[{id:9,read:false},{id:12,read:true}]};
+  }},false,false,life);
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('notices');await tick();
+  screen('NoticesScreen').onOpenPage(3);await tick();
+  const center=screen('NoticesScreen');
+  center.onMarkRead(12);
+  center.onMarkRead(4);
+  center.onMarkRead(9);await tick();
+  assert.deepEqual(calls,[[1,undefined],[3,undefined],[3,9]]);
 });
