@@ -40,7 +40,7 @@ test('cannot patch a published or reassigned document',async()=>{
   for(const change of [{created_by:9},{is_published:true}]){
     const {session,calls}=await setup(profile,[200,profile],[200,[item]],[200,profile],[200,{...item,...change}]);
     await session.openLibrary();
-    await assert.rejects(session.saveDraft({...draft,id:1}),/draft-conflict/);
+    await assert.rejects(session.saveDraft({...draft,id:1,stamp:item.updated_at}),/draft-conflict/);
     assert.ok(calls.every(c=>c.method==='GET'));
   }
 });
@@ -147,5 +147,24 @@ test('library accepts the server content path but never a different storage fold
   }
   for(const invalid of ['https://outside.invalid'+path,'/media/messages/demo.pdf',path+'?x',path+'%2Fmore',path+'%255Cmore']){
     await assert.rejects(downloadResource(invalid,origin,signal,()=>assert.fail()),/invalid-media-url/);
+  }
+});
+test('a refreshed library cannot overwrite a newer edit with an earlier form',async()=>{
+  const newer={...item,title:'Autre',updated_at:'2026-12-13T02:00:00Z'};
+  const {session,calls}=await setup(profile,[200,profile],[200,[item]],[200,profile],[200,[newer]],[200,profile]);
+  await session.openLibrary();
+  const original=session.snapshot().library.rows[0];
+  await session.openLibrary();
+  await assert.rejects(session.saveDraft({...draft,id:1,stamp:original.stamp}),/draft-conflict/);
+  assert.ok(calls.every(c=>c.method==='GET'));
+});
+test('draft update confirms the saved description and never repeats an uncertain edit',async()=>{
+  for(const saved of [item,{...item,description:'Nouvelle'}]){
+    const {session,calls}=await setup(profile,[200,profile],[200,[item]],[200,profile],[200,item],[200,saved]);
+    await session.openLibrary();
+    const update=session.saveDraft({...draft,id:1,stamp:item.updated_at,description:'Nouvelle'});
+    if(saved===item)await assert.rejects(update,/draft-check/);
+    else{await update;assert.equal(session.snapshot().library.rows[0].description,'Nouvelle');}
+    assert.equal(calls.filter(c=>c.method==='PATCH').length,1);
   }
 });
