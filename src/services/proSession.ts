@@ -6,10 +6,51 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
+export type Presentation={bio:string;specialty:string;languages:string[];country:string;years_of_experience:number};
+function presentationOf(data:Record<string,unknown>):Presentation|undefined{
+  const {bio,specialty,languages,country,years_of_experience}=data;
+  if(typeof bio!=='string'||typeof specialty!=='string'||typeof country!=='string'||
+    !Array.isArray(languages)||!languages.every(item=>typeof item==='string')||
+    typeof years_of_experience!=='number'||!Number.isSafeInteger(years_of_experience)||years_of_experience<0)return;
+  return {bio,specialty,languages,country,years_of_experience};
+}
+export function samePresentation(a:Presentation,b?:Presentation){
+  return !!b&&a.bio===b.bio&&a.specialty===b.specialty&&a.country===b.country&&
+    a.years_of_experience===b.years_of_experience&&a.languages.length===b.languages.length&&
+    a.languages.every((language,i)=>language===b.languages[i]);
+}
+function changes(base:Presentation,next:Presentation,role:Role){
+  const patch:Partial<Presentation>={};
+  if(next.bio.trim()!==base.bio.trim()){
+    if(Array.from(next.bio.trim()).length<30)throw Error('bio');
+    patch.bio=next.bio.trim();
+  }
+  if(next.country.trim()!==base.country.trim()){
+    if(!next.country.trim()||next.country.trim().length>100)throw Error('country');
+    patch.country=next.country.trim();
+  }
+  const languages=[...new Set(next.languages.map(l=>l.trim()).filter(Boolean))];
+  if(JSON.stringify(languages)!==JSON.stringify(base.languages)){
+    if(!languages.length)throw Error('languages');
+    patch.languages=languages;
+  }
+  if(role==='PROFESSIONAL'){
+    if(next.specialty.trim()!==base.specialty.trim()){
+      if(!next.specialty.trim()||next.specialty.trim().length>255)throw Error('experience');
+      patch.specialty=next.specialty.trim();
+    }
+    if(next.years_of_experience!==base.years_of_experience){
+      if(!id(next.years_of_experience))throw Error('experience');
+      patch.years_of_experience=next.years_of_experience;
+    }
+  }
+  if(!Object.keys(patch).length)throw Error('unchanged');
+  return patch;
+}
 type Application={
   status:'approved'|'pending'|'interview'|'rejected'|'unknown';
   documents:{id:number;title:string}[]|null;
@@ -229,7 +270,9 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     email='';
     registering=undefined;
     const application=applicationOf(data,account.role);
-    update({step:'verified',identity:account,approved:application.status==='approved',application});
+    const presentation=presentationOf(data);
+    update({step:'verified',identity:account,approved:application.status==='approved',application,
+      ...(presentation?{presentation}:{})});
     return pair.access;
   }
   function verify(input:string){
@@ -323,6 +366,43 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       update({...state,application:{...state.application,documents:[item,...list]}});
     });
   }
-  return {addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  function savePresentation(base:Presentation,next:Presentation){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.presentation)throw Error('denied');
+      const account=state.identity;
+      const patch=changes(base,next,account.role);
+      const access=await loadSaved(s,account);
+      current(s);
+      if(!samePresentation(base,state.presentation))throw Error('conflict');
+      let reply:Reply;
+      try{reply=await api.editProfile(access,patch,s);}
+      catch{
+        current(s);
+        update({step:'locked'});
+        throw Error('save-unknown');
+      }
+      current(s);
+      if(reply.status===403){await logout();throw Error('denied');}
+      if(reply.status===401){update({step:'locked'});throw Error('expired');}
+      if(reply.status===429)throw Error('limited');
+      if(reply.status===400)throw Error('bad-profile');
+      const data=reply.data;
+      const presentation=presentationOf(data);
+      if(reply.status!==200||!presentation){
+        update({step:'locked'});
+        throw Error('save-unknown');
+      }
+      if(data.id!==account.profileId||data.user_id!==account.userId||data.role!==account.role){
+        await logout();
+        throw Error('denied');
+      }
+      const application=applicationOf(data,account.role);
+      update({step:'verified',identity:account,application,approved:application.status==='approved',presentation});
+      for(const key of Object.keys(patch) as (keyof Presentation)[]){
+        if(JSON.stringify(presentation[key])!==JSON.stringify(patch[key]))throw Error('conflict');
+      }
+    });
+  }
+  return {savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
