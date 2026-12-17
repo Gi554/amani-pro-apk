@@ -17,6 +17,7 @@ import {
   NameCard,
   Phone,
   Receipt,
+  Tag,
   Tray,
 } from './objects';
 
@@ -40,6 +41,13 @@ const objects = {
   ),
   /** Réclamations */
   receipt: <Receipt x={62} y={82} scale={0.78} rotate={-10} />,
+  /** Tarifs */
+  tag: (
+    <>
+      <Tag x={44} y={76} scale={0.74} rotate={-20} />
+      <Tag x={90} y={74} scale={0.66} rotate={16} />
+    </>
+  ),
   /** Une demande à écrire */
   notebook: <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />,
   /** Espace */
