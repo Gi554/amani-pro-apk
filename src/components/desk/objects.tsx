@@ -660,3 +660,72 @@ export function Plant(props: DeskObjectProps) {
     </Placed>
   );
 }
+
+const SEATS = [
+  { angle: 0, color: c.mango },
+  { angle: 51, color: c.lilac },
+  { angle: 103, color: c.violet },
+  { angle: 154, color: c.lavender },
+  { angle: 206, color: c.mango },
+  { angle: 257, color: c.violet },
+  { angle: 309, color: c.lilac },
+];
+
+/** Coussins en rond autour d'un tapis. `empty` : il reste une place à prendre. */
+export function Gathering({ empty = false, ...props }: DeskObjectProps & { empty?: boolean }) {
+  const seats = SEATS.map(({ angle, color }, index) => ({
+    angle,
+    color,
+    open: empty && index === 1,
+  }));
+  return (
+    <Placed
+      {...props}
+      shadow={seats.map(({ angle, open }) =>
+        open ? null : (
+          <Rect
+            key={angle}
+            x={-21}
+            y={-93}
+            width={42}
+            height={38}
+            rx={14}
+            fill={c.shadow}
+            transform={`rotate(${angle})`}
+          />
+        ),
+      )}
+    >
+      <Circle r={48} fill={c.tea} />
+      <Circle r={39} fill="none" stroke={c.straw} strokeWidth={4} strokeDasharray="7 8" />
+      <Circle r={27} fill={c.wood} />
+      <G transform="translate(-19 0) scale(0.32)">
+        <Path d={WAVE} fill="none" stroke={c.straw} strokeWidth={17} strokeLinecap="round" />
+      </G>
+      {seats.map(({ angle, color, open }) => (
+        <G key={angle} transform={`rotate(${angle})`}>
+          <Rect
+            x={-21}
+            y={-93}
+            width={42}
+            height={38}
+            rx={14}
+            fill={open ? 'none' : color}
+            stroke={open ? c.lilac : undefined}
+            strokeWidth={open ? 4 : 0}
+            strokeDasharray={open ? '7 7' : undefined}
+          />
+          {open ? null : (
+            <Path
+              d="M-9 -74H9"
+              stroke={color === c.lavender || color === c.lilac ? c.violet : c.sheet}
+              strokeWidth={4}
+              strokeLinecap="round"
+              opacity={0.7}
+            />
+          )}
+        </G>
+      ))}
+    </Placed>
+  );
+}

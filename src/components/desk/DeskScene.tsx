@@ -12,6 +12,7 @@ import {
   DeskBell,
   Envelope,
   Folder,
+  Gathering,
   Glasses,
   Key,
   Magnifier,
@@ -213,6 +214,29 @@ const scenes = {
       <Phone x={168} y={122} scale={1.02} rotate={-10} face="call" />
       <Coin x={268} y={84} scale={0.94} rotate={8} />
       <Coin x={306} y={134} scale={1.1} rotate={-12} />
+    </>
+  ),
+  /** Aucun groupe : le cercle attend. */
+  gathering: (
+    <>
+      <Gathering x={178} y={110} scale={1.06} />
+      <Cup x={330} y={92} scale={0.72} rotate={14} />
+      <Sprig x={66} y={138} scale={0.74} rotate={-22} />
+    </>
+  ),
+  /** Une place libre dans le cercle, une invitation à côté. */
+  invite: (
+    <>
+      <Gathering x={142} y={112} scale={1.04} empty />
+      <Envelope x={302} y={112} scale={0.86} rotate={9} />
+    </>
+  ),
+  /** Plusieurs voix autour du même tapis. */
+  voices: (
+    <>
+      <Gathering x={206} y={118} scale={0.86} />
+      <Bubble x={84} y={84} scale={0.68} rotate={-7} voice />
+      <Bubble x={332} y={124} scale={0.7} rotate={6} />
     </>
   ),
   /** Un montant à vérifier. */
