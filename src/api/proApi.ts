@@ -241,7 +241,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
-    listen(access:string,id:string,refresh:()=>void,offline:()=>void){
+    listen(access:string,id:string,refresh:()=>void,offline:()=>void,connected?:()=>void){
       const notifications=id==='notifications';
       if(!notifications&&!uuid(id))throw Error('chat-access');
       const NativeSocket=WebSocket as unknown as new(url:string,protocols:string[],
@@ -254,7 +254,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         closed=true;
         socket.close();
       };
-      socket.onopen=()=>{if(!closed&&!notifications)refresh();};
+      socket.onopen=()=>{if(closed)return;if(notifications)connected?.();else refresh();};
       socket.onmessage=event=>{
         if(closed||typeof event.data!=='string')return;
         try{
@@ -573,6 +573,17 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         if(error instanceof Error&&error.message==='denied')throw error;
         throw Error('notice-settings');
       }
+    },
+    async unreadIds(access:string,user:number,s:AbortSignal):Promise<number[]>{
+      const {data,status}=await request('/api/notifications/?is_read=false',s,undefined,access);
+      if(status===401||status===403)throw Error('denied');
+      if(status!==200||!Array.isArray(data.results))throw Error('unavailable');
+      const ids:number[]=[];
+      for(const row of data.results){
+        if(row?.recipient===user&&row.is_read===false&&Number.isSafeInteger(row.id)&&row.id>0&&instant(row.created_at)!==null)
+          ids.push(row.id);
+      }
+      return ids;
     },
     async notices(access:string,user:number,page:number,s:AbortSignal,read?:number):Promise<Notices>{
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
