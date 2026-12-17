@@ -1,5 +1,5 @@
 import type {prepareRegistration,evidencePart} from './registration';
-import type {createProApi, Reply, SlotChange, Agenda, AgendaKind} from '../api/proApi';
+import type {createProApi, Reply, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
@@ -418,15 +418,31 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       update({...state,agenda});
     });
   }
-  function changeSlot(change:SlotChange){
+  function chooseSlot(id:number,page=1){
     return run(async s=>{
-      if(state.step!=='verified'||!state.approved||state.agenda?.kind!=='slots')throw Error('denied');
+      if(state.step!=='verified'||!state.approved||state.agenda?.kind!=='consultations')throw Error('denied');
+      const {identity,agenda}=state;
+      const access=await loadSaved(s,identity);
+      current(s);
+      if(!state.approved)throw Error('denied');
+      const result=await api.agenda(access,'slots',page,identity.profileId,s);
+      current(s);
+      if(!result.agenda)throw Error('unavailable');
+      update({...state,agenda:{...agenda,options:result.agenda,moving:id}});
+    });
+  }
+  function changeSlot(change:SlotChange){return changeAgenda('slots',change);}
+  function changeMeeting(change:MeetingChange){return changeAgenda('consultations',change);}
+  function changeAgenda(kind:AgendaKind,change:SlotChange|MeetingChange){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.approved||state.agenda?.kind!==kind)throw Error('denied');
       const {identity,agenda}=state;
       const access=await loadSaved(s,identity);
       current(s);
       if(!state.approved)throw Error('denied');
       try{
-        await api.changeSlot(access,identity.profileId,agenda,change,s);
+        if(kind==='slots')await api.changeSlot(access,identity.profileId,agenda,change as SlotChange,s);
+        else await api.changeMeeting(access,identity.profileId,agenda,change as MeetingChange,s);
       }catch(error){
         current(s);
         if(error instanceof Error&&error.message==='denied')update({step:'locked'});
@@ -445,6 +461,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
