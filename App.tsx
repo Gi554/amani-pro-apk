@@ -14,6 +14,7 @@ import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
+import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {EarningsPanel} from './src/navigation/EarningsPanel';
 import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -39,6 +40,7 @@ const errors:Record<string,string>={
   'room-denied':'Vérifiez le statut, le mode et le paiement de la séance avant de rejoindre la salle.',
   price:'Vérifiez les prix et leur devise. Deux décimales maximum.',
   promotion:'Le prix réduit doit être inférieur au tarif normal et la fin doit être à venir.',
+  'notice-check':'Lecture non confirmée. Actualisez les notifications.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -208,6 +210,17 @@ export default function App(){
       void perform(session.openDay);
     }
   },[state,busy,visible,section,tab]);
+  const [newNotice,signal]=useState(false);
+  const watchOwner=visible&&state.step==='verified'&&state.approved?owner:'';
+  useEffect(()=>{
+    if(!watchOwner){signal(false);return;}
+    return session.watchNotices(()=>signal(true));
+  },[watchOwner]);
+  function notifications(page=1,read?:number){
+    if(busy||room)return;
+    setTab('space');
+    void perform(async()=>{await session.openNotices(page,read);signal(false);});
+  }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
     opened.current=true;setTab(next);setNotice('');setReasonCode('');
@@ -289,11 +302,12 @@ export default function App(){
     </SafeAreaView>}
     {workspace&&visible&&state.step==='verified'&&!room&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
-      waiting={state.day?.pending?{people:state.day.pending}:undefined}
+      waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
+      {newNotice&&section==='home'&&button('Nouvelle notification · consulter',()=>notifications())}
       {section==='home'&&tab==='day'?<DayScreen role={state.identity.role} day={state.day}
         refreshing={busy} error={reasonCode?toDayError(reasonCode):undefined}
-        onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
+        onOpenAlerts={()=>notifications()} onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
         onOpenRequests={()=>select('people')} onOpenSlots={()=>select('agenda','slots')}/>:
       <SafeAreaView edges={['top','left','right']} style={styles.page}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
@@ -340,6 +354,7 @@ export default function App(){
             await session.savePresentation(base,next);
             done();
           },'Présentation enregistrée.')}/>}
+        {tab==='space'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
         {tab==='space'&&section==='home'&&state.approved&&<EarningsPanel data={state.earnings} busy={busy}
           open={page=>void perform(()=>session.openEarnings(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
