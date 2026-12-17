@@ -98,3 +98,14 @@ test('live events reload verified history and close on lock without leaking the 
   assert.equal(calls.length,count);
   stop();
 });
+
+test('media upload is scoped to the open private thread, without storing signed links',async()=>{
+  const sent={...message,sender_id:2,type:'AUDIO',file:'https://private.invalid/signed'};
+  const {session,calls}=await opened([200,thread],[201,sent],[200,[sent]]);
+  await session.openChat(id,{kind:'AUDIO',part:{uri:'content://demo/voice',name:'piece.m4a',type:'audio/mp4'}});
+  const form=calls.at(-2).body;
+  assert.equal(form.get('conversation'),id);
+  assert.equal(form.get('type'),'AUDIO');
+  assert.ok(form.has('file'));
+  assert.doesNotMatch(JSON.stringify(session.snapshot()),/signed|content:\/\//);
+});

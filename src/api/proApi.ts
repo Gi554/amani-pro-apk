@@ -2,6 +2,7 @@ const origin = 'https://api-test.amanibj.com';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
+export type Upload={kind:'AUDIO'|'IMAGE'|'VIDEO'|'FILE';part:{uri:string;type:string;name:string}};
 export type Thread={id:string;peer:number;unread:number|null};
 export type Inbox={threads:Thread[];page:number;more:boolean};
 export type Chat={label:string;thread:Thread;messages:{id:string;mine:boolean;body:string;time:number}[]};
@@ -144,20 +145,31 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       }
       return {threads,page,more:!!reply.data.next};
     },
-    async chat(access:string,user:number,thread:Thread,label:string,s:AbortSignal,body?:string):Promise<Chat>{
+    async chat(access:string,user:number,thread:Thread,label:string,s:AbortSignal,body?:string|Upload):Promise<Chat>{
       const path='/api/messaging/conversations/'+thread.id+'/';
       const current=await request(path,s,undefined,access);
       checkChat(current.status);
       const fresh=privateThread(current.data,user);
       if(fresh?.id!==thread.id||fresh.peer!==thread.peer)throw Error('chat-access');
       if(body!==undefined){
-        const text=body.trim();
-        if(!text)throw Error('chat-empty');
-        const sent=await request('/api/messaging/messages/',s,{conversation:thread.id,type:'TEXT',content:text},access)
+        const text=typeof body==='string'?body.trim():undefined;
+        let payload:Payload|FormData;
+        if(typeof body==='string'){
+          payload={conversation:thread.id,type:'TEXT',content:text};
+        }else{
+          if(!body.part.uri.startsWith('content://'))throw Error('document');
+          const form=new FormData();
+          form.append('conversation',thread.id);
+          form.append('type',body.kind);
+          form.append('file',body.part as unknown as Blob);
+          payload=form;
+        }
+        if(text==='')throw Error('chat-empty');
+        const sent=await request('/api/messaging/messages/',s,payload,access)
           .catch(()=>{throw Error('chat-check');});
         checkChat(sent.status,201);
         if(!uuid(sent.data.id)||sent.data.conversation!==thread.id||sent.data.sender_id!==user||
-           sent.data.type!=='TEXT'||sent.data.content!==text)throw Error('chat-check');
+           (typeof body==='string'?sent.data.type!=='TEXT'||sent.data.content!==text:sent.data.type!==body.kind||!sent.data.file))throw Error('chat-check');
       }
       const reply=await request(path+'messages/',s,undefined,access)
         .catch(()=>{throw Error(body===undefined?'offline':'chat-check');});
