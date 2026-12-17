@@ -1,5 +1,6 @@
 import Svg from 'react-native-svg';
 import {
+  Binder,
   Armchair,
   Basket,
   Bubble,
@@ -274,6 +275,14 @@ const scenes = {
     <>
       <Envelope x={150} y={142} scale={1.08} rotate={-9} open />
       <Receipt x={300} y={128} scale={0.84} rotate={10} />
+    </>
+  ),
+  /** Rien de rangé pour l'instant. */
+  archive: (
+    <>
+      <Binder x={150} y={118} scale={1.04} rotate={-10} light />
+      <Binder x={242} y={112} scale={1.06} rotate={6} />
+      <Clock x={350} y={88} scale={0.66} rotate={12} />
     </>
   ),
   /** Un montant à vérifier. */
