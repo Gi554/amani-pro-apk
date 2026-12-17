@@ -856,3 +856,62 @@ export function Memo({ light = false, ...props }: DeskObjectProps & { light?: bo
     </Placed>
   );
 }
+
+/** Lecteur vidéo posé sur la table. */
+export function Player(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-92} y={-58} width={184} height={116} rx={17} fill={c.shadow} />}
+    >
+      <Rect x={-92} y={-58} width={184} height={116} rx={17} fill={c.ink} />
+      <Rect x={-82} y={-48} width={164} height={96} rx={10} fill={c.violet} />
+      <Circle cy={-7} r={26} fill={c.white} />
+      <Path d="M-8 -20L15 -7L-8 6Z" fill={c.violetDeep} />
+      <Path d="M-64 33H64" stroke={c.lilac} strokeWidth={6} strokeLinecap="round" />
+      <Path d="M-64 33H-20" stroke={c.mango} strokeWidth={6} strokeLinecap="round" />
+    </Placed>
+  );
+}
+
+const MIC_BODY = 'M-24 -14H24L13 78Q12 86 4 86H-4Q-12 86 -13 78Z';
+
+export function Microphone(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={
+        <>
+          <Circle cy={-52} r={40} fill={c.shadow} />
+          <Path d={MIC_BODY} fill={c.shadow} />
+        </>
+      }
+    >
+      <Path d="M0 84V116" stroke={c.lavender} strokeWidth={9} strokeLinecap="round" />
+      <Path d={MIC_BODY} fill={c.violet} />
+      <Circle cy={-52} r={40} fill={c.lilac} />
+      <Path
+        d="M-36 -66H36M-40 -50H40M-35 -34H35M-18 -88V-17M0 -92V-12M18 -88V-17"
+        stroke={c.violetDeep}
+        strokeWidth={4}
+      />
+      <Rect x={-30} y={-20} width={60} height={14} rx={7} fill={c.mango} />
+      <Rect x={-7} y={14} width={14} height={26} rx={7} fill={c.mango} />
+    </Placed>
+  );
+}
+
+/** Tirage photo : des collines, sans personne. */
+export function Photo(props: DeskObjectProps) {
+  return (
+    <Placed
+      {...props}
+      shadow={<Rect x={-54} y={-62} width={108} height={124} rx={6} fill={c.shadow} />}
+    >
+      <Rect x={-54} y={-62} width={108} height={124} rx={6} fill={c.white} />
+      <Rect x={-44} y={-52} width={88} height={80} rx={3} fill={c.lilac} />
+      <Circle cx={18} cy={-28} r={12} fill={c.mango} />
+      <Path d="M-44 8C-26 -22 -8 -14 4 2C16 -12 32 -8 44 6V25Q44 28 41 28H-41Q-44 28 -44 25Z" fill={c.violetDeep} />
+    </Placed>
+  );
+}
