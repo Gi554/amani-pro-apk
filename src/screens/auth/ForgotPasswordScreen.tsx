@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button, DeskPage, ProText, TextField } from '../../components';
+import { useCallback, useState } from 'react';
+import { Button, DeskPage, ProText, TextField, useBack } from '../../components';
 import { AuthNotice } from './AuthNotice';
 import { authErrorMessage, type AuthError } from './authErrors';
 import { isEmail } from './validation';
@@ -27,6 +27,12 @@ export function ForgotPasswordScreen({
     setChecked(true);
     if (isEmail(email)) onSubmit(email.trim());
   }
+
+  // Le bouton retour d'Android suit la flèche, sinon il fermerait l'application.
+  const back = useCallback(() => {
+    if (!submitting) onBack();
+  }, [submitting, onBack]);
+  useBack(back);
 
   return (
     <DeskPage scene="key" onBack={onBack} backDisabled={submitting}>
