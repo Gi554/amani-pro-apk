@@ -13,6 +13,8 @@ export * from './forms/DocumentField';
 export * from './forms/TextField';
 export * from './icons/Icon';
 export type { IconName } from './icons/iconPaths';
+export * from './layout/MenuRow';
 export * from './layout/PlainPage';
 export * from './layout/StepBar';
+export * from './layout/Timeline';
 export * from './text/ProText';
