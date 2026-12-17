@@ -26,6 +26,13 @@ export type PendingAlert={id:number;time:number;escalated:boolean};
 export type AlertDesk={items:PendingAlert[];receipt?:'mine'|'other'|'unknown'};
 export type MoneySummary={month:string;gross:string;commission:string;net:string;currency:string};
 export type Wallet={available:string;pending:string;requested:string;withdrawn:string;total:string;currency:string};
+const disputeStates=new Map([['OPEN','Ouverte'],['IN_PROGRESS','En cours'],['RESOLVED','Résolue'],['REJECTED','Rejetée']]);
+const disputeReasons=new Map([['TRANSFER_NOT_RECEIVED','Virement non reçu'],['WRONG_AMOUNT','Montant incorrect'],
+  ['DOUBLE_CHARGE','Double prélèvement'],['SESSION_NOT_HELD','Séance non réalisée'],
+  ['CONNECTION_ISSUE','Problème de connexion'],['COMMISSION','Commission contestée'],['OTHER','Autre']]);
+export type Disputes={page:number;more:boolean;partial:boolean;rows:{
+  id:number;reference:string;time:number;reason:string;status:string;claimed:string|null;recovered:string|null;
+}[]};
 type Operation={id:number;time:number;status:string;gross:string;net:string|null;currency:string;purpose:string};
 export type Earnings={summary:MoneySummary|null;wallet:Wallet|null;page:number;more:boolean;rows:Operation[]|null;partial:boolean};
 function money(raw:unknown){
@@ -292,6 +299,32 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     audioFile(access:string,thread:string,message:string,signal:AbortSignal,
       create:typeof import('../services/attachment').createAttachment){
       return create((path,s)=>request(path,s??signal,undefined,access),origin)(thread,message,signal);
+    },
+    async disputes(access:string,page:number,s:AbortSignal):Promise<Disputes>{
+      if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
+      const {status,data}=await request('/api/pro/disputes/?page='+page,s,undefined,access);
+      if(status===401||status===403)throw Error('denied');
+      if(status!==200||!Array.isArray(data.results))throw Error('unavailable');
+      const rows:Disputes['rows']=[];
+      const seen=new Set<number>();
+      let partial=false;
+      for(const row of data.results){
+        const time=instant(row?.created_at);
+        if(!Number.isSafeInteger(row?.id)||row.id<1||seen.has(row.id)||time===null){partial=true;continue;}
+        seen.add(row.id);
+        const reference=typeof row.reference==='string'&&/^[A-Z0-9_-]{1,32}$/i.test(row.reference)?row.reference:'';
+        const reason=disputeReasons.get(row.type),label=disputeStates.get(row.status);
+        if(!reference||!reason||!label)partial=true;
+        function amount(raw:unknown){
+          if(raw==null)return null;
+          const value=money(raw);
+          if(value===null||!currency(row.currency)){partial=true;return null;}
+          return value+' '+row.currency;
+        }
+        rows.push({id:row.id,time,reference,reason:reason??'Motif indisponible',status:label??'Statut inconnu',
+          claimed:amount(row.amount_claimed),recovered:amount(row.amount_recovered)});
+      }
+      return {rows,page,partial,more:typeof data.next==='string'&&data.next.length>0};
     },
     async earnings(access:string,page:number,s:AbortSignal):Promise<Earnings>{
       if(!Number.isSafeInteger(page)||page<=0)throw Error('unavailable');

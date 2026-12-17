@@ -18,6 +18,7 @@ type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:Agenda
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
 import {GroupsPanel} from './src/navigation/GroupsPanel';
+import {DisputesPanel} from './src/navigation/DisputesPanel';
 import {EarningsPanel} from './src/navigation/EarningsPanel';
 import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
@@ -436,6 +437,8 @@ export default function App(){
             await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
             return saved;
           }}/>}
+        {tab==='space'&&section==='home'&&state.approved&&<DisputesPanel data={state.disputes} busy={busy}
+          open={page=>void perform(()=>session.openDisputes(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&<EarningsPanel data={state.earnings} busy={busy}
           open={page=>void perform(()=>session.openEarnings(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
