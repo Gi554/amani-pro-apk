@@ -9,12 +9,20 @@ export interface DayPickerProps {
   /** Minuit du jour choisi. */
   value: number;
   now: number;
+  /** Ce que le jour choisi représente. */
+  label?: string;
   onChange: (day: number) => void;
   disabled?: boolean;
 }
 
 /** Les soixante prochains jours, à faire défiler. Le jour choisi reste écrit en toutes lettres. */
-export function DayPicker({ value, now, onChange, disabled = false }: DayPickerProps) {
+export function DayPicker({
+  value,
+  now,
+  label = 'Jour',
+  onChange,
+  disabled = false,
+}: DayPickerProps) {
   const { colors } = useTheme();
   const today = startOfDay(now);
   const days = Array.from({ length: DAYS_AHEAD }, (_, index) => addDays(today, index));
@@ -22,12 +30,12 @@ export function DayPicker({ value, now, onChange, disabled = false }: DayPickerP
   if (!days.includes(value) && value > today) days.push(value);
   return (
     <View style={{ gap: spacing.xs }}>
-      <ProText variant="bodyStrong">Jour</ProText>
+      <ProText variant="bodyStrong">{label}</ProText>
       <ProText color="inkMuted">{fullDate(value, now)}</ProText>
       <ScrollView
         horizontal
         accessibilityRole="radiogroup"
-        accessibilityLabel="Jour"
+        accessibilityLabel={label}
         showsHorizontalScrollIndicator={false}
         style={{ flexGrow: 0, marginHorizontal: -spacing.gutter }}
         contentContainerStyle={{ gap: spacing.xs, paddingHorizontal: spacing.gutter }}

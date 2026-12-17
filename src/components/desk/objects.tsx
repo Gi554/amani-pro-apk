@@ -813,3 +813,27 @@ export function NameCard(props: DeskObjectProps) {
     </Placed>
   );
 }
+
+const TAG = 'M-34 -40Q-34 -48 -28 -53L-6 -72Q0 -77 6 -72L28 -53Q34 -48 34 -40V56Q34 68 22 68H-22Q-34 68 -34 56Z';
+
+/** Étiquette de prix, sans montant. */
+export function Tag(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Path d={TAG} fill={c.shadow} />}>
+      <Path
+        d="M0 -50C-26 -78 -10 -104 14 -96"
+        fill="none"
+        stroke={c.lavender}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path d={TAG} fill={c.mango} />
+      <Circle cy={-48} r={8} fill={c.violetDeep} />
+      <Path d="M-16 -14H16" stroke={c.white} strokeWidth={7} strokeLinecap="round" />
+      <G transform="translate(-20 18) scale(0.34)">
+        <Path d={WAVE} fill="none" stroke={c.violetDeep} strokeWidth={17} strokeLinecap="round" />
+      </G>
+      <Path d="M-18 46H18" stroke={c.straw} strokeWidth={6} strokeLinecap="round" />
+    </Placed>
+  );
+}
