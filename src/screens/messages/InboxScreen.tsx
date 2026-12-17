@@ -44,7 +44,7 @@ export function InboxScreen({
       contentContainerStyle={{ flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={refreshing && !!inbox} onRefresh={refresh} />}
     >
-      <DeskHeader title="Messages" summary="Vos échanges privés" object="phone" />
+      <DeskHeader title="Messages" summary="Vos échanges privés" object="envelope" />
       <View
         style={{
           flexGrow: 1,
@@ -71,7 +71,7 @@ export function InboxScreen({
         ) : inbox ? (
           inbox.page === 1 && !inbox.more ? (
             <View style={{ gap: spacing.md }}>
-              <DeskPicture />
+              <DeskPicture scene="letters" />
               <ProText variant="heading">Aucun message</ProText>
               <ProText variant="reading" color="inkMuted">
                 Les échanges avec les personnes que vous suivez apparaîtront ici.
@@ -90,7 +90,7 @@ export function InboxScreen({
             onOpenPage={onOpenPage}
           />
         ) : error ? (
-          <DeskPicture />
+          <DeskPicture scene="unplugged" />
         ) : (
           <Loading label="Lecture de vos messages" />
         )}

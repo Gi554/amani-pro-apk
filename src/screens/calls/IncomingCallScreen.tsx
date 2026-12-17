@@ -89,7 +89,7 @@ function Incoming({
             overflow: 'hidden',
           }}
         >
-          <DeskScene name="work" />
+          <DeskScene name="incoming" />
         </View>
       </ScrollView>
       <View style={{ gap: spacing.sm, padding: spacing.gutter, paddingBottom: spacing.lg + bottom }}>

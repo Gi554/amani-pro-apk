@@ -110,7 +110,7 @@ export function PersonScreen({
           {file ? (
             <Shared file={file} />
           ) : error ? (
-            <DeskPicture />
+            <DeskPicture scene="unplugged" />
           ) : (
             <Loading label="Lecture du dossier" />
           )}
@@ -144,7 +144,7 @@ function Shared({ file }: { file: SharedFile }) {
       <Consent />
       {nothingShared(file) ? (
         <>
-          <DeskPicture />
+          <DeskPicture scene="folder" />
           <ProText variant="heading">Rien de partagé pour l’instant</ProText>
           <ProText variant="reading" color="inkMuted">
             Cette personne choisit ce qu’elle vous montre, et quand.

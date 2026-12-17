@@ -1,17 +1,29 @@
 import Svg from 'react-native-svg';
 import {
+  Armchair,
   Basket,
+  Bubble,
   Calabash,
+  Calendar,
+  Clock,
   ClosedNotebook,
+  Coin,
   Cup,
+  DeskBell,
+  Envelope,
+  Folder,
   Glasses,
   Key,
   Magnifier,
   Notebook,
   Pen,
   Phone,
+  Plant,
+  Receipt,
   Sheet,
+  SideTable,
   Sprig,
+  Unplugged,
 } from './objects';
 
 const scenes = {
@@ -113,13 +125,110 @@ const scenes = {
       <Pen x={308} y={130} scale={1} rotate={26} />
     </>
   ),
-  /** Le carnet fermé, sans tasse : elle est déjà en haut de la journée. */
-  calm: (
+  /** Rien au programme : un moment pour soi. */
+  rest: (
     <>
-      <Sprig x={44} y={170} scale={0.85} rotate={-18} />
-      <ClosedNotebook x={190} y={112} scale={0.92} rotate={-8} />
-      <Pen x={292} y={118} scale={0.95} rotate={22} />
-      <Glasses x={358} y={84} scale={0.72} rotate={14} />
+      <Plant x={128} y={112} scale={1.1} />
+      <Cup x={288} y={122} scale={1.05} rotate={-20} />
+    </>
+  ),
+  /** Aucun rendez-vous pris. */
+  calendar: (
+    <>
+      <Calendar x={190} y={118} scale={1.02} rotate={-7} />
+      <Pen x={304} y={116} scale={1} rotate={24} />
+    </>
+  ),
+  /** Aucun créneau ouvert. */
+  hours: (
+    <>
+      <Clock x={172} y={112} scale={1.16} rotate={-8} />
+      <Calendar x={322} y={124} scale={0.7} rotate={10} />
+    </>
+  ),
+  /** Boîte de réception vide. */
+  letters: (
+    <>
+      <Envelope x={136} y={132} scale={0.98} rotate={-12} />
+      <Envelope x={278} y={132} scale={1} rotate={8} open />
+    </>
+  ),
+  /** Une conversation qui commence. */
+  bubbles: (
+    <>
+      <Bubble x={142} y={86} scale={1} rotate={-6} />
+      <Bubble x={274} y={138} scale={0.98} rotate={5} voice />
+    </>
+  ),
+  /** Deux fauteuils face à face. */
+  seats: (
+    <>
+      <Armchair x={98} y={112} scale={1.04} rotate={-74} />
+      <SideTable x={206} y={110} scale={0.92} />
+      <Armchair x={314} y={112} scale={1.04} rotate={74} light />
+    </>
+  ),
+  /** Une personne demande un suivi. */
+  request: (
+    <>
+      <Armchair x={120} y={138} scale={1.12} rotate={-16} />
+      <Envelope x={282} y={142} scale={0.98} rotate={10} />
+    </>
+  ),
+  /** Un appel arrive : le téléphone près du fauteuil. */
+  incoming: (
+    <>
+      <Armchair x={110} y={150} scale={1.12} rotate={-20} light />
+      <Phone x={270} y={146} scale={1.14} rotate={10} face="call" />
+      <Sprig x={384} y={196} scale={0.8} rotate={24} />
+    </>
+  ),
+  /** Rien de partagé dans le dossier. */
+  folder: (
+    <>
+      <Folder x={190} y={114} scale={1.02} rotate={-5} />
+      <Glasses x={336} y={132} scale={0.8} rotate={-16} />
+    </>
+  ),
+  /** Aucune alerte : la sonnette se tait. */
+  bell: (
+    <>
+      <DeskBell x={206} y={108} scale={1.18} />
+      <Sprig x={76} y={130} scale={0.86} rotate={-24} />
+      <Sprig x={338} y={130} scale={0.86} rotate={24} />
+    </>
+  ),
+  /** Aucun paiement pour l'instant. */
+  coins: (
+    <>
+      <Receipt x={150} y={108} scale={0.9} rotate={-8} />
+      <Coin x={262} y={82} scale={1} rotate={-10} />
+      <Coin x={316} y={126} scale={1.1} rotate={14} />
+      <Coin x={244} y={154} scale={0.92} rotate={6} />
+    </>
+  ),
+  /** De l'argent attendu sur le téléphone. */
+  transfer: (
+    <>
+      <Phone x={168} y={122} scale={1.02} rotate={-10} face="call" />
+      <Coin x={268} y={84} scale={0.94} rotate={8} />
+      <Coin x={306} y={134} scale={1.1} rotate={-12} />
+    </>
+  ),
+  /** Un montant à vérifier. */
+  receipt: (
+    <>
+      <Receipt x={186} y={110} scale={0.98} rotate={-6} />
+      <Magnifier x={246} y={94} scale={0.94} rotate={-44} />
+    </>
+  ),
+  /** Lecture impossible. Le seul dessin commun à toutes les parties. */
+  unplugged: <Unplugged x={206} y={112} scale={1.08} rotate={-4} />,
+  /** La séance est finie : le carnet se referme. */
+  finished: (
+    <>
+      <ClosedNotebook x={150} y={140} scale={0.96} rotate={-10} />
+      <Plant x={312} y={124} scale={1} />
     </>
   ),
 } as const;

@@ -58,7 +58,7 @@ export function WithdrawalsScreen({
       {empty && !error ? (
         withdrawals.page === 1 && !withdrawals.more ? (
           <View style={{ gap: spacing.md }}>
-            <DeskPicture />
+            <DeskPicture scene="transfer" />
             <ProText variant="heading">Aucun retrait</ProText>
             <ProText variant="reading" color="inkMuted">
               Vos demandes de retrait s’afficheront ici.
@@ -76,7 +76,7 @@ export function WithdrawalsScreen({
           onOpenPage={onOpenPage}
         />
       ) : error ? (
-        <DeskPicture />
+        <DeskPicture scene="unplugged" />
       ) : (
         <Loading label="Lecture de vos retraits" />
       )}

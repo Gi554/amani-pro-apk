@@ -184,7 +184,7 @@ export function ConversationScreen({
             <Thread messages={messages} renderVoice={renderVoice} />
           ) : (
             <View style={{ gap: spacing.md }}>
-              <DeskPicture />
+              <DeskPicture scene="bubbles" />
               <ProText variant="heading">Aucun message pour l’instant</ProText>
               <ProText variant="reading" color="inkMuted">
                 Écrivez le premier message, ou attendez que cette personne vous écrive.
@@ -197,7 +197,7 @@ export function ConversationScreen({
               title={closed ? 'Conversation fermée' : 'Conversation indisponible'}
               message={chatErrorMessage(error)}
             />
-            <DeskPicture />
+            <DeskPicture scene={closed ? 'locked' : 'unplugged'} />
             {closed ? null : <Button label="Réessayer" loading={busy} onPress={onReload} />}
           </>
         ) : (

@@ -49,7 +49,7 @@ export function PeopleScreen({
       contentContainerStyle={{ flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={refreshing && !!links} onRefresh={refresh} />}
     >
-      <DeskHeader title={words.title} summary="Les noms restent discrets" object="glasses" />
+      <DeskHeader title={words.title} summary="Les noms restent discrets" object="armchair" />
       <View
         style={{
           flexGrow: 1,
@@ -94,7 +94,7 @@ export function PeopleScreen({
         {empty ? (
           links.page === 1 && !links.more ? (
             <View style={{ gap: spacing.md }}>
-              <DeskPicture />
+              <DeskPicture scene="seats" />
               <ProText variant="heading">Personne pour l’instant</ProText>
               <ProText variant="reading" color="inkMuted">
                 Les demandes de suivi arriveront ici. Vous choisirez de les accepter ou non.
@@ -112,7 +112,7 @@ export function PeopleScreen({
             onOpenPage={onOpenPage}
           />
         ) : error ? (
-          <DeskPicture />
+          <DeskPicture scene="unplugged" />
         ) : (
           <Loading label="Lecture de la liste" />
         )}

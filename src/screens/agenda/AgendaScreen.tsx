@@ -64,7 +64,7 @@ export function AgendaScreen({
       contentContainerStyle={{ flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={refreshing && !!agenda} onRefresh={refresh} />}
     >
-      <DeskHeader title="Agenda" summary="Heures de votre téléphone" object="notebook" />
+      <DeskHeader title="Agenda" summary="Heures de votre téléphone" object="calendar" />
       <View
         style={{
           flexGrow: 1,
@@ -122,7 +122,7 @@ export function AgendaScreen({
             />
           </>
         ) : error ? (
-          <DeskPicture />
+          <DeskPicture scene="unplugged" />
         ) : (
           <Loading label={slots ? 'Lecture de vos créneaux' : 'Lecture de vos rendez-vous'} />
         )}
@@ -150,7 +150,7 @@ function Empty({ slots, alone, onOpenSlots }: EmptyProps) {
   if (!alone) return <ProText variant="reading">Rien sur cette page.</ProText>;
   return (
     <View style={{ gap: spacing.md }}>
-      <DeskPicture />
+      <DeskPicture scene={slots ? 'hours' : 'calendar'} />
       <ProText variant="heading">{slots ? 'Aucun créneau' : 'Aucun rendez-vous'}</ProText>
       <ProText variant="reading" color="inkMuted">
         {slots

@@ -57,7 +57,7 @@ export function EarningsScreen({
     <FinancePage
       title="Mes revenus"
       summary="Solde, honoraires et paiements"
-      object="notebook"
+      object="coins"
       refreshing={refreshing && !!earnings}
       onRefresh={refresh}
       onBack={onBack}
@@ -94,7 +94,7 @@ export function EarningsScreen({
       {earnings ? (
         <Operations onClaim={onClaim} earnings={earnings} busy={refreshing} onOpenPage={onOpenPage} />
       ) : error ? (
-        <DeskPicture />
+        <DeskPicture scene="unplugged" />
       ) : (
         <Loading label="Lecture de vos revenus" />
       )}
@@ -281,7 +281,7 @@ function Operations({ earnings, busy, onOpenPage, onClaim }: OperationsProps) {
       ) : rows && !partial ? (
         page === 1 && !more ? (
           <>
-            <DeskPicture />
+            <DeskPicture scene="coins" />
             <ProText variant="reading" color="inkMuted">
               Les paiements de vos séances et de vos messages s’afficheront ici.
             </ProText>
