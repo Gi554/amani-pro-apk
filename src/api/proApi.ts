@@ -499,16 +499,29 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       }
       throw Error('unavailable');
     },
+    async unpublish(access:string,user:number,base:Resource,s:AbortSignal){
+      if(!base.active||!base.published||!valid(base.id))throw Error('draft-conflict');
+      const path='/api/contents/'+base.id+'/';
+      const detail=await request(path,s,undefined,access);
+      const current=resource(detail.data,user);
+      if(detail.status!==200||!current||current.id!==base.id||!current.published||!current.active||
+        current.stamp!==base.stamp||current.title!==base.title)throw Error('draft-conflict');
+      const result=await request(path,s,{is_published:false},access,'PATCH').catch(()=>{throw Error('resource-check');});
+      if(result.status===401||result.status===403)throw Error('denied');
+      const saved=resource(result.data,user);
+      if(result.status!==200||!saved||saved.id!==base.id||saved.published||!saved.active)throw Error('resource-check');
+      return saved;
+    },
     async draft(access:string,user:number,input:ResourceDraft,s:AbortSignal,base?:Resource){
       const title=input.title.trim(),description=input.description.trim(),kind=input.kind;
       if(!title||title.length>255||!formatsForResource.has(kind))throw Error('draft-invalid');
       const path='/api/contents/';
       let reply:Reply;
       if(input.id!==undefined){
-        if(!base||base.id!==input.id||base.published||base.kind!==kind)throw Error('draft-invalid');
+        if(!base||base.id!==input.id||!base.active||base.published||base.kind!==kind)throw Error('draft-invalid');
         const detail=await request(path+base.id+'/',s,undefined,access);
         const current=resource(detail.data,user);
-        if(detail.status!==200||!current||current.id!==base.id||current.published||current.stamp!==base.stamp)
+        if(detail.status!==200||!current||current.id!==base.id||!current.active||current.published||current.stamp!==base.stamp)
           throw Error('draft-conflict');
         reply=await request(path+base.id+'/',s,{title,description,is_published:false},access,'PATCH')
           .catch(()=>{throw Error('draft-check');});

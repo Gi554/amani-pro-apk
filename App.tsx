@@ -55,6 +55,7 @@ const errors:Record<string,string>={
   promotion:'Le prix réduit doit être inférieur au tarif normal et la fin doit être à venir.',
   'notice-check':'Lecture non confirmée. Actualisez les notifications.',
   'draft-invalid':'Vérifiez le titre, le fichier ou le lien vidéo HTTPS.',
+  'resource-check':'Modification non confirmée. Rechargez Mes ressources avant de réessayer.',
   'draft-conflict':'Ressource modifiée ou indisponible. Rechargez vos ressources.',
   'draft-check':'Enregistrement incertain. Vérifiez les brouillons avant de réessayer.',
   'group-check':'Vérifiez la liste des groupes et leurs membres avant de réessayer.',
@@ -523,6 +524,7 @@ export default function App(){
           },'Présentation enregistrée.')}/>}
         {tab==='space'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
         {tab==='space'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
+          unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
           file={resourceFile?.owner===owner?resourceFile.file:undefined}
           load={()=>void perform(session.openLibrary)} pick={()=>void pickResource()} remove={()=>chooseResource(undefined)}
           save={async input=>{
