@@ -83,3 +83,42 @@ test('withdrawing a ring uses authenticated signaling, never completes a visit',
   assert.equal(socket.frame,undefined);
   assert.ok(calls.every(c=>c.method==='GET'));
 });
+
+const incoming={id:'00000000-0000-4000-8000-000000000003',status:'pending',caller:4,receiver:2,
+  consultation:2,call_type:'video',caller_display_name:'private'};
+const invitation={id:2,user:2,peer:4,media:'video',callId:incoming.id};
+const sharedAlias={...visit,status:'CONFIRMED',connection_detail:{...visit.connection_detail,patient_detail:{
+  pseudonym:'Lune',use_pseudonym:true,name:'private'}}};
+test('foreground listener ignores spontaneous and foreign calls and reveals only an enabled alias',async t=>{
+  const {session}=await setup(profile,[200,[{...incoming,receiver:6},{...incoming,consultation:null},incoming]],
+    [200,sharedAlias]);
+  const offer=await new Promise(resolve=>t.after(session.watchIncoming(resolve)));
+  assert.deepEqual(offer,{...invitation,label:'Lune'});
+  session.lock();
+});
+test('an incoming call is revalidated before one explicit decision',async()=>{
+  for(const choice of ['accept','reject']){
+    const {session,calls}=await setup(profile,[200,profile],[200,[incoming]],[200,visit],
+      [200,{...incoming,status:choice==='accept'?'active':'cancelled'}]);
+    const opened=[];
+    await session.answerIncoming(invitation,choice,v=>opened.push(v));
+    assert.deepEqual(opened,choice==='accept'?[invitation]:[]);
+    assert.equal(calls.filter(c=>c.method==='POST').length,1);
+    assert.ok(calls.at(-1).path.endsWith('/api/calls/'+choice+'_call/'+incoming.id+'/'));
+  }
+});
+test('expired, replaced or unpaid appointments cannot be answered',async()=>{
+  for(const [rows,detail] of [[[],visit],[[{...incoming,caller:7}],visit],[[incoming],{...visit,payment_required:true}],
+    [[{...incoming,status:'active'}],visit],[[{...incoming,call_type:'audio'}],visit]]){
+    const {session,calls}=await setup(profile,[200,profile],[200,rows],[200,detail]);
+    await assert.rejects(session.answerIncoming(invitation,'accept',()=>assert.fail()),/room-denied/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+test('lock cancels a pending answer before the network action',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,[incoming]],[200,visit]);
+  const pending=session.answerIncoming(invitation,'accept',()=>assert.fail());
+  session.lock();
+  await assert.rejects(pending);
+  assert.ok(calls.every(c=>c.method==='GET'));
+});

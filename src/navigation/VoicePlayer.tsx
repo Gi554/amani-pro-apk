@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
+import {CallCover} from './CallCover';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {requireOptionalNativeModule} from 'expo';
 import {AppState} from 'react-native';
 import {VoiceMessage} from '../screens/messages';
@@ -15,6 +16,7 @@ let serial=0;
 
 
 export function VoicePlayer({id,mine}:{id:string;mine:boolean}){
+  const covered=useContext(CallCover);
   const [position,report]=useState<Position>();
   const [busy,setBusy]=useState(false);
   const [failed,warn]=useState(false);
@@ -27,9 +29,10 @@ export function VoicePlayer({id,mine}:{id:string;mine:boolean}){
     void player?.stop(current.key).catch(()=>{});
   };
   useEffect(()=>{
+    if(covered){clear();report(undefined);return;}
     const change=AppState.addEventListener('change',s=>{if(s!=='active')clear();});
     return ()=>{change.remove();clear();};
-  },[]);
+  },[covered]);
   useEffect(()=>{
     if(!position?.playing)return;
     const current=job.current;

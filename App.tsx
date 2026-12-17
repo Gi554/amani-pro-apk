@@ -28,7 +28,10 @@ import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
 import {RegistrationForm} from './src/navigation/RegistrationForm';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
-import {AppState, BackHandler, Button, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
+import {IncomingCallScreen} from './src/screens/calls';
+import type {Invitation} from './src/services/proSession';
+import {CallCover} from './src/navigation/CallCover';
+import {Modal, AppState, BackHandler, Button, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
@@ -110,6 +113,10 @@ export default function App(){
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
   const [room,setRoom]=useState<Room>();
+  const [offer,offerCall]=useState<Invitation>();
+  const [answering,answer]=useState<'accept'|'reject'>();
+  const [failedCall,failCall]=useState<string>();
+  const responding=useRef(false);
   const [kind,setKind]=useState<AgendaKind>('consultations');
   const [editor,edit]=useState<Editor>();
   const [person,focusPerson]=useState<{link:PersonLink;page:number}>();
@@ -211,7 +218,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);
+        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -246,6 +253,28 @@ export default function App(){
     if(!watchOwner){signal(false);return;}
     return session.watchNotices(()=>signal(true));
   },[watchOwner]);
+  const listening=watchOwner&&!room&&!busy&&!answering;
+  useEffect(()=>{
+    if(!listening){
+      if(!answering)offerCall(undefined);
+      return;
+    }
+    return session.watchIncoming(value=>{
+      if(!responding.current)offerCall(value);
+    });
+  },[watchOwner,listening,answering]);
+  function respond(choice:'accept'|'reject'){
+    if(!offer||!listening||responding.current)return;
+    responding.current=true;answer(choice);failCall(undefined);
+    void session.answerIncoming(offer,choice,(visit,transport)=>{
+      edit(undefined);focusPerson(undefined);enter(undefined);setDone(undefined);
+      navigate('home');setKind('consultations');setTab('agenda');
+      setRoom({...visit,accepted:visit.callId,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
+    }).then(()=>offerCall(undefined)).catch(()=>{
+      if(session.snapshot().step==='verified')failCall(offer.callId);
+      else offerCall(undefined);
+    }).finally(()=>{responding.current=false;answer(undefined);});
+  }
   function notifications(page=1,read?:number){
     if(busy||room)return;
     setTab('space');
@@ -396,7 +425,13 @@ export default function App(){
       onCreateAccount={()=>{setReasonCode('');setRegistering(true);setEmail('');setAuthError(undefined);setNotice('');setChanged(false);}}/>;
   }
 
-  return <SafeAreaProvider><ThemeProvider>
+  const ringing=watchOwner&&!room&&!busy?offer:undefined;
+  return <SafeAreaProvider><ThemeProvider><CallCover.Provider value={!!ringing}>
+    {ringing&&<Modal visible animationType="none" onRequestClose={()=>{}}>
+      <SafeAreaProvider><IncomingCallScreen media={ringing.media} name={ringing.label}
+        answering={answering} failed={failedCall===ringing.callId}
+        onAnswer={()=>respond('accept')} onDecline={()=>respond('reject')}/></SafeAreaProvider>
+    </Modal>}
     {visible&&(fontsLoaded||fontError)&&!(registering&&state.step==='login')&&state.step!=='verified'&&auth()}
     {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} reason={reasonCode}
       back={()=>{setRegistering(false);setNotice('');setAuthError(undefined);}}
@@ -504,7 +539,7 @@ export default function App(){
       </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
     </ScrollView></SafeAreaView>}
-    </Workspace>}</ThemeProvider></SafeAreaProvider>;
+    </Workspace>}</CallCover.Provider></ThemeProvider></SafeAreaProvider>;
 }
 
 const styles=StyleSheet.create({

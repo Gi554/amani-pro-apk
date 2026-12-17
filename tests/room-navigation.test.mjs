@@ -9,11 +9,12 @@ const {outputText}=ts.transpileModule(source,{compilerOptions:{
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX
 }});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function room(){
+function room(accepted,remoteStatus="active"){
   let cursor=0,events;
   const memory=[],actions=[],out={};
   const call={id:'test',caller:2,receiver:4,consultationId:8,status:'pending',media:'video'};
-  const api={incoming:async()=>[],start:async()=>call,withdraw:async()=>actions.push('withdraw'),
+  const api={detail:async()=>{actions.push('detail');return {...call,caller:4,receiver:2,status:remoteStatus};},
+    incoming:async()=>[],start:async()=>{if(accepted)actions.push('dial');return call;},withdraw:async()=>actions.push('withdraw'),
     action:async(_,kind)=>{actions.push(kind);return {...call,status:'completed'};}};
   const deps={nextPhase,AppState:{currentState:'active'},jsx:(_,props)=>props,useEffect:()=>{},
     useRef:value=>memory[cursor++]??={current:value},
@@ -30,7 +31,7 @@ function room(){
   new Function('require','exports',outputText)(()=>deps,out);
   const render=()=>{
     cursor=0;
-    return out.AppointmentRoom({room:{api,user:2,peer:4,id:8,media:'video'},leave:()=>actions.push('leave')});
+    return out.AppointmentRoom({room:{accepted,api,user:2,peer:4,id:8,media:'video'},leave:()=>actions.push('leave')});
   };
   return {actions,render,emit:event=>events.state(event)};
 }
@@ -64,4 +65,14 @@ test('peer failure releases capture and ignores late callbacks',async()=>{
   emit('connected');emit('failed');emit('connected');
   assert.deepEqual(actions,['stop']);
   assert.equal(render().phase,'failed');
+});
+
+test('an accepted incoming call never dials or accepts a second time',async()=>{
+  for(const status of ['active','cancelled']){
+    const {render,actions}=room('test',status);
+    render().onJoin();await tick();
+    assert.deepEqual(actions,['detail']);
+    assert.equal(render().phase,status==='active'?'calling':'failed');
+    assert.deepEqual(render().local,{audio:false,video:false});
+  }
 });
