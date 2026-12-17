@@ -6,10 +6,49 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; live?:boolean; chat?:Chat; inbox?:Inbox; alerts?:AlertDesk; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; inbox?:Inbox; alerts?:AlertDesk; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
+export type Pricing={currency:string;normal:string|null;current:string|null;promo:string|null;
+  until:string|null;enabled:boolean;active:boolean;chat:'FREE'|'FREEMIUM'};
+export type PriceChange={chat:'FREE'|'FREEMIUM'}|{normal:string;promotion?:{price:string;until:string}};
+function decimal(value:unknown){
+  if(typeof value!=='string'&&typeof value!=='number')return null;
+  const amount=String(value).trim().replace(',','.');
+  if(!/^\d{1,10}(\.\d{1,2})?$/.test(amount))return null;
+  return Number(amount).toFixed(2);
+}
+function pricingOf(data:Record<string,unknown>):Pricing|undefined{
+  const {price_currency:currency,is_promo_active:enabled,has_active_promo:active,chat_mode:chat}=data;
+  if(typeof currency!=='string'||!/^[A-Z]{3}$/.test(currency)||typeof active!=='boolean'||typeof enabled!=='boolean'||
+    (chat!=='FREE'&&chat!=='FREEMIUM'))return;
+  const normal=decimal(data.consultation_price),current=decimal(data.current_price),promo=decimal(data.promo_price);
+  const until=typeof data.promo_ends_at==='string'&&Number.isFinite(Date.parse(data.promo_ends_at))?data.promo_ends_at:null;
+  if((data.consultation_price!==null&&!normal)||(data.current_price!==null&&!current)||
+    (data.promo_price!==null&&!promo)||(enabled&&(!until||!normal||!promo))||current!==(active?promo:normal))return;
+  return {currency,normal,current,promo,until,enabled,active,chat};
+}
+function pricePatch(role:Role,base:Pricing,input:PriceChange){
+  if('chat' in input){
+    if(role!=='VOLUNTEER'||!['FREE','FREEMIUM'].includes(input.chat))throw Error('denied');
+    if(input.chat===base.chat)throw Error('unchanged');
+    return {chat_mode:input.chat};
+  }
+  if(role!=='PROFESSIONAL')throw Error('denied');
+  const normal=decimal(input.normal);
+  if(!normal)throw Error('price');
+  const patch:Record<string,unknown>={consultation_price:normal};
+  if(input.promotion){
+    const promo=decimal(input.promotion.price);
+    const end=Date.parse(input.promotion.until);
+    if(!promo||Number(promo)>=Number(normal)||!Number.isFinite(end)||end<=Date.now())throw Error('promotion');
+    return {...patch,promo_price:promo,promo_ends_at:new Date(end).toISOString(),is_promo_active:true};
+  }
+  if(!base.enabled&&normal===base.normal)throw Error('unchanged');
+  if(base.enabled||base.promo!==null)return {...patch,is_promo_active:false,promo_price:null,promo_ends_at:null};
+  return patch;
+}
 export type Presentation={bio:string;specialty:string;languages:string[];country:string;years_of_experience:number};
 function presentationOf(data:Record<string,unknown>):Presentation|undefined{
   const {bio,specialty,languages,country,years_of_experience}=data;
@@ -274,7 +313,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     const application=applicationOf(data,account.role);
     const presentation=presentationOf(data);
     update({step:'verified',identity:account,approved:application.status==='approved',application,
-      ...(presentation?{presentation}:{})});
+      ...(pricingOf(data)?{pricing:pricingOf(data)}:{}),...(presentation?{presentation}:{})});
     return pair.access;
   }
   function verify(input:string){
@@ -368,6 +407,40 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       update({...state,application:{...state.application,documents:[item,...list]}});
     });
   }
+  function savePrice(base:Pricing,input:PriceChange){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.approved||!state.pricing)throw Error('denied');
+      const account=state.identity;
+      const patch=pricePatch(account.role,base,input);
+      const access=await loadSaved(s,account);
+      current(s);
+      if(!state.approved||JSON.stringify(base)!==JSON.stringify(state.pricing))throw Error('conflict');
+      try{
+        const reply=await api.editProfile(access,patch,s);
+        current(s);
+        if(reply.status===400)throw Error('price');
+        checkStatus(reply,'denied');
+        const data=reply.data;
+        if(data.user_id!==account.userId||data.id!==account.profileId||data.role!==account.role)throw Error('denied');
+        const pricing=pricingOf(data);
+        if(!pricing)throw Error('save-unknown');
+        const application=applicationOf(data,account.role);
+        update({step:'verified',identity:account,pricing,application,approved:application.status==='approved',
+          presentation:presentationOf(data)});
+        const expected=Object.entries(patch).every(([key,value])=>{
+          if(key==='promo_ends_at'&&typeof value==='string')return Date.parse(String(data[key]))===Date.parse(value);
+          if(key.endsWith('_price')&&value!==null)return decimal(data[key])===value;
+          return data[key]===value;
+        });
+        if(!expected)throw Error('conflict');
+      }catch(error){
+        current(s);
+        if(error instanceof Error&&['price','conflict','limited'].includes(error.message))throw error;
+        if(error instanceof Error&&error.message==='denied'){await logout();throw error;}
+        update({step:'locked'});throw Error('save-unknown');
+      }
+    });
+  }
   function savePresentation(base:Presentation,next:Presentation){
     return run(async s=>{
       if(state.step!=='verified'||!state.presentation)throw Error('denied');
@@ -399,7 +472,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
         throw Error('denied');
       }
       const application=applicationOf(data,account.role);
-      update({step:'verified',identity:account,application,approved:application.status==='approved',presentation});
+      update({step:'verified',identity:account,application,approved:application.status==='approved',pricing:pricingOf(data),presentation});
       for(const key of Object.keys(patch) as (keyof Presentation)[]){
         if(JSON.stringify(presentation[key])!==JSON.stringify(patch[key]))throw Error('conflict');
       }
@@ -655,6 +728,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

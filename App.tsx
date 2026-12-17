@@ -14,6 +14,7 @@ import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
+import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
@@ -35,6 +36,8 @@ const errors:Record<string,string>={
   'chat-check':'Envoi à vérifier. Consultez la conversation avant de réécrire ce message.',
   'alert-refresh':'Alerte indisponible. Actualisez les demandes de prise en charge.',
   'room-denied':'Vérifiez le statut, le mode et le paiement de la séance avant de rejoindre la salle.',
+  price:'Vérifiez les prix et leur devise. Deux décimales maximum.',
+  promotion:'Le prix réduit doit être inférieur au tarif normal et la fin doit être à venir.',
   overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
@@ -336,6 +339,10 @@ export default function App(){
             await session.savePresentation(base,next);
             done();
           },'Présentation enregistrée.')}/>}
+        {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
+          <PricingPanel key={JSON.stringify(state.pricing)} data={state.pricing} volunteer={state.identity.role==='VOLUNTEER'}
+            busy={busy} submit={input=>{if(session.snapshot()===state)void perform(()=>session.savePrice(state.pricing!,input),'Conditions enregistrées.');}}/>:
+          button('Recharger les tarifs',()=>void perform(session.refresh)))}
         {tab==='space'&&button('Se déconnecter',logout)}
       </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
