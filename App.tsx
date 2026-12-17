@@ -9,6 +9,11 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
 
 const errors:Record<string,string>={
+  'agenda-conflict':'Agenda modifié ou indisponible. Rouvrez la liste avant de continuer.',
+  'agenda-unknown':'Résultat incertain. Vérifiez votre agenda avant toute nouvelle tentative.',
+  'reload-agenda':'Modification enregistrée. Rouvrez votre agenda pour actualiser la liste.',
+  interval:'Vérifiez le début et la fin du créneau.',
+  overlap:'Un créneau existe déjà sur cette période.',
   country:'Indiquez votre pays.',
   languages:'Indiquez au moins une langue.',
   unchanged:'Aucune modification à enregistrer.',
@@ -186,6 +191,7 @@ export default function App(){
       {state.step==='verified'&&<View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
+          save={change=>{if(session.snapshot()===state)void perform(()=>session.changeSlot(change),'Créneau mis à jour.');}}
           open={(kind,page)=>void perform(()=>session.openAgenda(kind,page))}/>}
         {state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}
