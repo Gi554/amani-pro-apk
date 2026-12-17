@@ -16,10 +16,10 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false){
   const memory=[],out={};
   const session={snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
-  for(const method of ['openEarnings','openWithdrawals','submitWithdrawal'])if(session[method])session[method]=session[method].bind(session);
+  for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},AppState:{currentState:'active'},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:()=>{},useRef:v=>memory[cursor++]??={current:v},
     useState:v=>{
@@ -104,4 +104,38 @@ test('test payouts require review and an uncertain request opens the history wit
   screen('WithdrawScreen').onOpenHistory();await tick();
   assert.equal(screen('WithdrawalsScreen').unconfirmed,true);
   assert.equal(sent,1);
+});
+
+test('group routes preserve uncertain drafts, reload without sending, and clear after confirmed delivery',async()=>{
+  const row={id:3,channel:'channel',live:true,archived:false,members:[4]};
+  const sent=[];
+  const screen=app({
+    openGroups(){this.snapshot().groups={rows:[row],contacts:[]};},
+    openGroupThread(id,text){
+      const state=this.snapshot();
+      if(text){
+        sent.push(text);
+        if(sent.length===1){state.groups=undefined;throw Error('group-message-check');}
+      }
+      state.groups.thread={id,messages:[]};
+    },
+  });
+  screen('Workspace').onSelect('space');
+  screen('Mes groupes de parole').onPress();await tick();
+  screen('GroupsScreen').onCreate();
+  screen('NewGroupScreen').onBack();await tick();
+  screen('GroupsScreen').onOpen(3);
+  screen('GroupScreen').onOpenThread();await tick();
+  screen('GroupConversationScreen').onChangeDraft('Test');
+  screen('GroupConversationScreen').onSend('Test');await tick();
+  assert.equal(screen('GroupConversationScreen').error,'group-message-check');
+  assert.equal(screen('GroupConversationScreen').draft,'Test');
+  screen('GroupConversationScreen').onReload();await tick();
+  assert.deepEqual(sent,['Test']);
+  screen('GroupConversationScreen').onSend('Test');await tick();
+  assert.equal(screen('GroupConversationScreen').draft,'');
+  screen('GroupConversationScreen').onBack();await tick();
+  screen('GroupScreen').onBack();await tick();
+  screen('GroupsScreen').onBack();
+  assert.equal(screen('Workspace').current,'space');
 });

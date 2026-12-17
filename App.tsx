@@ -20,7 +20,7 @@ import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
-import {GroupsPanel} from './src/navigation/GroupsPanel';
+import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
 import {payoutTestEnabled} from './src/api/proApi';
 import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
 import {FinancePage} from './src/screens/finance/FinancePage';
@@ -121,6 +121,8 @@ export default function App(){
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
+  const [groupsRoute,goGroups]=useState<'list'|'create'|{row:Group;chat:boolean}>();
+  const [groupDrafts,draftGroup]=useState<Record<string,string>>({});
   const [desk,setDesk]=useState<'list'|DistressAlert>();
   const [accepting,setAccepting]=useState(false);
   const [finance,setFinance]=useState<'earnings'|'claims'|'history'|{available:string}|Operation>();
@@ -135,7 +137,7 @@ export default function App(){
   const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);}
+    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -147,7 +149,7 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk)))return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select('day');
@@ -158,7 +160,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,editor,person,thread,finance,desk]);
+  },[state,section,busy,room,tab,editor,person,thread,finance,desk,groupsRoute]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -187,7 +189,7 @@ export default function App(){
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'&&state.step!=='locked'){
-      show('home');chooseResource(undefined);setDrafts({});setTab('day');confirmReceipt(false);setAttachment(undefined);
+      show('home');chooseResource(undefined);setDrafts({});draftGroup({});setTab('day');confirmReceipt(false);setAttachment(undefined);
       picker.current++;
       setDraft(undefined);
     }
@@ -230,7 +232,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);
+        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});draftGroup({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -245,7 +247,7 @@ export default function App(){
     picker.current++;
     setDraft(undefined);
     setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
-    setTab('day');setDrafts({});setForgot(false);setRegistering(false);
+    setTab('day');setDrafts({});draftGroup({});setForgot(false);setRegistering(false);
     void perform(session.logout,'',errors.storage);
   }
   const button=(title:string,onPress:()=>void)=>
@@ -279,7 +281,7 @@ export default function App(){
     if(!offer||!listening||responding.current)return;
     responding.current=true;answer(choice);failCall(undefined);
     void session.answerIncoming(offer,choice,(visit,transport)=>{
-      edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);setDone(undefined);
+      edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);setDone(undefined);
       navigate('home');setKind('consultations');setTab('agenda');
       setRoom({...visit,accepted:visit.callId,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
     }).then(()=>offerCall(undefined)).catch(()=>{
@@ -294,7 +296,7 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -355,7 +357,7 @@ export default function App(){
   }
   function openPeople(page:number){
     if(busy)return;
-    focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);
+    focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);
     void perform(()=>session.openLinks(page));
   }
   function visit(id:number){
@@ -403,6 +405,75 @@ export default function App(){
       onJoin={()=>void perform(()=>session.prepareRoom(meeting.id,(visit,transport)=>{
         edit(undefined);setRoom({...visit,label:meeting.label,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
       }))}/>;
+  }
+  const activeGroup=visible&&!busy&&state.step==='verified'&&state.approved&&
+    typeof groupsRoute==='object'&&groupsRoute.chat&&state.groups?.thread?.id===groupsRoute.row.id
+    ?groupsRoute.row.id:undefined;
+  useEffect(()=>{
+    if(activeGroup!==undefined)return session.watchGroup(activeGroup);
+  },[activeGroup]);
+  function listGroups(){
+    if(busy)return;
+    goGroups('list');
+    void perform(()=>session.openGroups());
+  }
+  function groupPage(){
+    if(!groupsRoute||state.step!=='verified'||!state.approved||state.identity.role!=='PROFESSIONAL')return null;
+    const data=state.groups;
+    const error=reasonCode?toGroupError(reasonCode):undefined;
+    function back(){
+      if(busy)return;
+      setReasonCode('');setNotice('');goGroups(undefined);
+    }
+    if(groupsRoute==='create')return <NewGroupScreen busy={busy} error={error} onBack={listGroups}
+      onReload={listGroups} onCreate={input=>{
+        if(!busy)void perform(async()=>{await session.openGroups(input);goGroups('list');});
+      }}/>;
+    const list=<GroupsScreen groups={data} refreshing={busy} error={error} onRefresh={listGroups}
+      onBack={back} onCreate={()=>{if(!busy){setReasonCode('');goGroups('create');}}}
+      onOpen={id=>{
+        const row=data?.rows.find(item=>item.id===id);
+        if(!busy&&row)goGroups({row,chat:false});
+      }}/>;
+    if(groupsRoute==='list')return list;
+    const {row}=groupsRoute;
+    const fresh=data?.rows.find(item=>item.id===row.id);
+    if(data&&(!fresh||fresh.channel!==row.channel))return list;
+    const group=fresh??row;
+    const id=group.id;
+    function read(text?:string){
+      if(busy||session.snapshot()!==state)return;
+      const key=group.channel;
+      if(!key)return;
+      goGroups({row:group,chat:true});
+      void perform(async()=>{
+        if(!data){
+          if(text!==undefined)throw Error('group-check');
+          await session.openGroups();
+          const next=session.snapshot();
+          if(next.step!=='verified'||!next.groups?.rows.some(item=>item.id===id&&item.channel===key))
+            throw Error('chat-access');
+        }
+        await session.openGroupThread(id,text);
+        if(text!==undefined)draftGroup(old=>({...old,[key]:''}));
+      });
+    }
+    if(groupsRoute.chat&&group.channel&&!group.archived){
+      const key=group.channel;
+      return <GroupConversationScreen key={key} group={group} busy={busy} error={error}
+        live={state.live} messages={data?.thread?.id===id?data.thread.messages:undefined}
+        draft={groupDrafts[key]??''} onChangeDraft={value=>draftGroup(old=>({...old,[key]:value}))}
+        onSend={read} onReload={()=>read()} onBack={()=>{
+          if(!busy){goGroups({row:group,chat:false});void perform(()=>session.openGroups());}
+        }}/>;
+    }
+    return <GroupScreen key={id} group={group} contacts={data?.contacts??[]} busy={busy}
+      error={!busy&&!data?'group-check':error} onBack={listGroups}
+      onReload={()=>{if(!busy)void perform(()=>session.openGroups());}}
+      onOpenThread={group.channel&&!group.archived?()=>read():undefined}
+      onAction={input=>{
+        if(!busy&&input.id===id&&session.snapshot()===state)void perform(()=>session.openGroups(input));
+      }}/>;
   }
   function showAlerts(){
     if(!alertsEnabled||busy||room)return;
@@ -557,7 +628,8 @@ export default function App(){
     {workspace&&visible&&!room&&thread&&conversation()}
     {workspace&&visible&&!room&&finance&&financeDetail()}
     {workspace&&visible&&!room&&desk&&alertDetail()}
-    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&<Workspace approved={state.approved}
+    {workspace&&visible&&!room&&groupsRoute&&groupPage()}
+    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -591,15 +663,7 @@ export default function App(){
         {(section==='profile'||tab==='space')&&button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
         {section==='home'&&<>
         {alertsEnabled&&tab==='space'&&state.approved&&button('Alertes attribuées',showAlerts)}
-        {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy} live={!!state.live} watch={session.watchGroup}
-          read={async(id,text)=>{
-            if(busy||session.snapshot()!==state)return false;
-            let sent=false;
-            await perform(async()=>{await session.openGroupThread(id,text);sent=true;});
-            return sent;
-          }}
-          data={state.groups} open={()=>void perform(()=>session.openGroups())}
-          save={input=>{if(session.snapshot()===state)void perform(()=>session.openGroups(input),'Groupe mis à jour.');}}/>}
+        {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&button('Mes groupes de parole',listGroups)}
         </>}
         {(tab==='space'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}

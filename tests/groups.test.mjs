@@ -77,10 +77,12 @@ test('group messages use only the verified channel and pseudonyms',async()=>{
   const thread=session.snapshot().groups.thread;
   assert.equal(thread.messages.length,1);
   assert.equal(thread.messages[0].author,'Contact 8');
+  assert.equal(thread.messages[0].mine,false);
   assert.doesNotMatch(JSON.stringify(thread),/private/);
   await session.openGroupThread(3,' Test ');
   assert.deepEqual(JSON.parse(calls.at(-2).body),{type:'TEXT',content:'Test',conversation:channelId});
   assert.equal(session.snapshot().groups.thread.messages[0].author,'Vous');
+  assert.equal(session.snapshot().groups.thread.messages[0].mine,true);
   session.lock();
   assert.equal(session.snapshot().groups,undefined);
 });

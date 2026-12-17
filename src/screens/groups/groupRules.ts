@@ -21,6 +21,7 @@ export interface GroupContact {
 }
 
 export interface GroupMessage {
+  mine?: boolean;
   id: string;
   time: number;
   /** « Vous », un pseudonyme, ou « Participant ». */
