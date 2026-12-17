@@ -158,7 +158,7 @@ export default function App(){
     (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -744,7 +744,20 @@ export default function App(){
     {workspace&&visible&&panel==='notices'&&state.step==='verified'&&state.approved&&!room&&
       <NoticesPanel data={state.notices} busy={busy} open={notifications} message={notice} waiting={newNotice}
         back={()=>select('space')} groups={state.identity.role==='PROFESSIONAL'} settings={()=>settings()} visit={visitNotice}/>}
-    {workspace&&visible&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {workspace&&visible&&panel==='resources'&&section==='home'&&state.step==='verified'&&state.approved&&!room&&<ResourcePanel back={()=>select('space')} message={notice} busy={busy} data={state.library}
+          archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
+          unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
+          file={resourceFile?.owner===owner?resourceFile.file:undefined}
+          initial={restored?.owner===owner?restored.form:undefined}
+          load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
+          remove={()=>{setRestored(undefined);chooseResource(undefined);}}
+          save={async input=>{
+            if(session.snapshot()!==state)return false;
+            let saved=false;
+            await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
+            return saved;
+          }}/>}
+    {workspace&&visible&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -777,19 +790,6 @@ export default function App(){
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {section==='profile'?button('Retour au dossier',()=>navigate('application')):button('Retour à mon espace',()=>select('space'))}
 
-        {panel==='resources'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
-          archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
-          unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
-          file={resourceFile?.owner===owner?resourceFile.file:undefined}
-          initial={restored?.owner===owner?restored.form:undefined}
-          load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
-          remove={()=>{setRestored(undefined);chooseResource(undefined);}}
-          save={async input=>{
-            if(session.snapshot()!==state)return false;
-            let saved=false;
-            await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
-            return saved;
-          }}/>}
         {panel==='pricing'&&button('Recharger les tarifs',()=>void perform(session.refresh))}
 
       </View>

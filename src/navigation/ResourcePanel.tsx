@@ -1,5 +1,7 @@
 import {useState} from 'react';
-import {Alert,Button,Text,TextInput,View} from 'react-native';
+import {Alert,View} from 'react-native';
+import {Button,ConfirmPanel,ObjectPage,ProText as Text,SegmentedControl,TextField} from '../components';
+import {categories,visibleResources,type Category} from './resourceList';
 import type {Library,ResourceDraft,Resource} from '../api/proApi';
 import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
@@ -20,9 +22,14 @@ function saved(row:Resource){
     media(row.kind,row.id+'-'+row.stamp,s=>session.resourceFile(row.id,downloadResource,s));
 }
 export type ResourceForm={title:string;description:string;podcast:boolean;video:string};
-type Props={initial?:ResourceForm;archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:(form:ResourceForm)=>void;remove:()=>void;
+type Props={back:()=>void;message:string;initial?:ResourceForm;archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:(form:ResourceForm)=>void;remove:()=>void;
   save:(input:ResourceDraft)=>Promise<boolean>};
-export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pick,remove,save}:Props){
+export function ResourcePanel({back,message,initial,archive,unpublish,data,file,busy,load,pick,remove,save}:Props){
+  const [category,filter]=useState<Category>('draft');
+  const [query,search]=useState('');
+  const [composing,compose]=useState(!!initial||!!file);
+  const [leaving,confirm]=useState(false);
+  const rows=visibleResources(data?.rows??[],category,query);
   const [title,setTitle]=useState(initial?.title??'');
   const [description,setDescription]=useState(initial?.description??'');
   const [video,setVideo]=useState(initial?.video??'');
@@ -35,30 +42,53 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
   const recorder=useVoiceRecorder();
   const voice=recorder?.state.phase==='ready';
   const recording=recorder?.state.phase==='recording';
+  const preparing=recorder&&['permission','finishing','sending'].includes(recorder.state.phase);
   let upload:ReturnType<typeof describeAttachment>|undefined;
   try{if(file)upload=describeAttachment(file);}catch{/* Android may have withdrawn URI access. */}
   const type=voice?'AUDIO':upload?.kind;
   const kind=editing?.kind??(type==='AUDIO'&&podcast?'PODCAST':type==='FILE'?'DOCUMENT':type??'VIDEO');
-  const button=(label:string,action:()=>void)=><Button title={label} onPress={action} color="#174D43" disabled={busy}/>;
+  const button=(label:string,action:()=>void)=><Button label={label} onPress={action} variant={['Enregistrer en brouillon','Prévisualiser'].includes(label)?'primary':'outline'} disabled={busy}/>;
+  function leave(){
+    if(busy||preparing)return;
+    if(recording){void recorder?.finish();return;}
+    if(voice)void recorder?.monitor('stop').catch(()=>{});
+    if(leaving){confirm(false);return;}
+    if(!composing){back();return;}
+    if(preview){check(false);return;}
+    if(file||voice||recording||video||title!==(editing?.title??'')||description!==(editing?.description??'')){
+      confirm(true);return;
+    }
+    reset();
+  }
   function reset(row?:Resource){
+    compose(!!row);confirm(false);
     setTitle(row?.title??'');setDescription(row?.description??'');edit(row);
     select(undefined);toggle(false);setVideo('');check(false);warn('');remove();void recorder?.cancel();
   }
   function submit(){
     if(file&&!upload){check(false);warn('Choisissez de nouveau le fichier.');return;}
     const draft={title,description,kind};
-    const send=async(input:ResourceDraft)=>{const ok=await save(input);if(ok)reset();return ok;};
+    const send=async(input:ResourceDraft)=>{const ok=await save(input);if(ok){filter('draft');search('');reset();}return ok;};
     if(editing)void send({...draft,id:editing.id,stamp:editing.stamp});
     else if(voice)void recorder?.sendConfirmed(clip=>send({...draft,file:describeAttachment(clip)}));
     else void send({...draft,file:upload,video:upload?undefined:video});
   }
-  return <View style={{gap:10}}>
-    {button('Mes ressources',load)}
-    {file&&!data&&<Text>Fichier sélectionné. Ouvrez Mes ressources pour préparer le brouillon.</Text>}
-    {data&&<>
-      <Text>Utilisez uniquement des contenus fictifs, sans information personnelle.</Text>
+  return <ObjectPage title={preview?'Aperçu':composing?'Mon brouillon':'Mes ressources'} object="notebook"
+    heading={composing?'Mes ressources':'Espace'} summary="N’incluez aucune donnée personnelle ou information sur un patient."
+    refreshing={busy} onRefresh={()=>{if(!busy&&!recording&&!preparing)load();}} onBack={leave}>
+    {!!message&&<Text accessibilityLiveRegion="polite">{message}</Text>}
+    {leaving&&<ConfirmPanel title="Quitter ce brouillon ?" message="Les modifications non enregistrées seront perdues."
+      confirmLabel="Quitter sans enregistrer" busy={busy} onConfirm={()=>reset()} onCancel={()=>confirm(false)}/>}
+    {!data&&!busy&&!leaving&&button('Recharger mes ressources',load)}
+
+    {data&&!leaving&&<>
+      {!composing&&<>
+      <Button label="Créer une ressource" disabled={busy} onPress={()=>{select(undefined);compose(true);}}/>
+      <SegmentedControl options={categories} value={category} disabled={busy} onChange={value=>{select(undefined);filter(value);}}/>
+      <TextField disabled={busy} label="Rechercher dans cette liste" value={query} onChangeText={value=>{select(undefined);search(value);}}/>
+      {!!data.rows.length&&!rows.length&&<Text>{query.trim()?'Aucun résultat.':'Cette liste est vide.'}</Text>}
       {!data.rows.length&&<Text>Aucune ressource enregistrée.</Text>}
-      {data.rows.map(item=><View key={item.id}>
+      {rows.map(item=><View key={item.id} style={{gap:8}}>
         <Text>{item.title} · {!item.active?'Archivé':item.published?'Publié':'Brouillon'}</Text>
         {item.active&&!preview&&!editing&&!voice&&!recording&&<>
           {button(selected===item.id?'Fermer l’aperçu':'Voir la ressource',()=>select(selected===item.id?undefined:item.id))}
@@ -72,7 +102,8 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
           [{text:'Annuler',style:'cancel'},{text:'Archiver',style:'destructive',onPress:()=>archive(item.id)}]))}
         {item.active&&!item.published&&!editing&&!preview&&!voice&&!recording&&button('Modifier le titre et la description',()=>reset(item))}
       </View>)}
-      {conflict?<View style={{gap:8}}>
+      </>}
+      {composing&&(conflict?<View style={{gap:8}}>
         <Text accessibilityRole="alert">Cette ressource a changé. Copiez vos modifications avant de revenir à la liste.</Text>
         <Text selectable>{title}</Text><Text selectable>{description}</Text>
         {button('Revenir à la liste',()=>reset())}
@@ -91,11 +122,12 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
         {button('Enregistrer en brouillon',submit)}
         {button('Corriger',()=>check(false))}
       </>:<>
-        {!editing&&<>
+        {preparing&&<Text>Préparation de l’audio…</Text>}
+        {!editing&&!preparing&&<>
           {!recording&&!voice&&button(file?'Remplacer le fichier':'Choisir un fichier',()=>pick({title,description,podcast,video}))}
           {file&&<><Text>{upload?file.name+' · '+Math.ceil(file.size/1024)+' Ko':'Fichier inaccessible. Choisissez-le de nouveau.'}</Text>{button('Retirer le fichier',remove)}</>}
           {!file&&!voice&&!recording&&<>
-            <TextInput value={video} onChangeText={setVideo} accessibilityLabel="Lien vidéo HTTPS" placeholder="Ou lien vidéo HTTPS"/>
+            <TextField disabled={busy} label="Lien vidéo HTTPS" value={video} onChangeText={setVideo} accessibilityLabel="Lien vidéo HTTPS" placeholder="Ou lien vidéo HTTPS"/>
             {recorder&&button('Enregistrer un audio',()=>void recorder.start())}
           </>}
           {recording&&button('Arrêter',()=>void recorder?.finish())}
@@ -106,17 +138,17 @@ export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pic
           {recorder?.state.phase==='error'&&<Text>Micro indisponible ou autorisation refusée.</Text>}
           {type==='AUDIO'&&button(podcast?'Podcast · passer en audio':'Audio · passer en podcast',()=>toggle(!podcast))}
         </>}
-        <TextInput accessibilityLabel="Titre de la ressource" placeholder="Titre" value={title} onChangeText={setTitle} maxLength={255}/>
-        <TextInput accessibilityLabel="Description" placeholder="Description" value={description} onChangeText={setDescription} multiline/>
+        <TextField disabled={busy} label="Titre de la ressource" placeholder="Titre" value={title} onChangeText={setTitle} maxLength={255}/>
+        <TextField disabled={busy} label="Description" placeholder="Description" value={description} onChangeText={setDescription} multiline/>
         {button('Prévisualiser',()=>{
           if(file&&!upload){warn('Choisissez de nouveau le fichier.');return;}
-          if(!title.trim()||recording||(!editing&&!file&&!voice&&!video.trim())){warn('Ajoutez un titre et un contenu.');return;}
+          if(!title.trim()||preparing||recording||(!editing&&!file&&!voice&&!video.trim())){warn('Ajoutez un titre et un contenu.');return;}
           if(!editing&&!voice&&!file&&!videoHost(video)){warn('Vérifiez le lien vidéo HTTPS.');return;}
           select(undefined);warn('');check(true);
         })}
-        {button('Annuler',()=>reset())}
-      </>}
+        {button('Annuler',leave)}
+      </>)}
       {!!problem&&<Text>{problem}</Text>}
     </>}
-  </View>;
+  </ObjectPage>;
 }
