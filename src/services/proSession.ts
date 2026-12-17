@@ -631,23 +631,47 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     },id);
   }
   function openAlerts(){
-    return work(async(access,previous,s)=>({alerts:{items:await api.alerts(access,s)}}));
+    return work(async(access,previous,s)=>({alerts:{items:await api.alerts(access,s),checkedAt:Date.now()}}));
+  }
+  function openAlertChat(alertId:number){
+    return work(async(access,previous,s)=>{
+      const receipt=previous.alerts?.receipt;
+      if(!receipt||receipt.id!==alertId||receipt.result!=='mine'||!receipt.patient)throw Error('chat-access');
+      const {profileId,userId}=previous.identity;
+      let target:Links['rows'][number]|undefined;
+      for(let page=1;page<=100;page++){
+        const links=await api.links(access,profileId,page,s);
+        current(s);
+        target=links.rows.find(link=>!link.pending&&link.patient===receipt.patient);
+        if(target||!links.more)break;
+      }
+      if(!target)throw Error('chat-access');
+      for(let page=1;page<=100;page++){
+        const inbox=await api.inbox(access,userId,page,s);
+        current(s);
+        const thread=inbox.threads.find(item=>item.peer===target.user);
+        if(thread)return {chat:await api.chat(access,userId,thread,target.label,s)};
+        if(!inbox.more)break;
+      }
+      throw Error('chat-access');
+    });
   }
   function acknowledgeAlert(id:number){
     return work(async(access,previous,s)=>{
       const selected=previous.alerts?.items.find(item=>item.id===id);
-      if(!selected||previous.alerts?.receipt==='unknown')throw Error('alert-refresh');
+      if(!selected||previous.alerts?.receipt?.result==='unknown')throw Error('alert-refresh');
       const items=await api.alerts(access,s);
       current(s);
       if(!items.some(item=>item.id===id&&item.time===selected.time))throw Error('alert-refresh');
+      const checkedAt=Date.now();
       let receipt:AlertDesk['receipt'];
       try{receipt=await api.acknowledge(access,id,s);}
       catch(error){
         current(s);
         if(error instanceof Error&&error.message==='denied')throw error;
-        receipt='unknown';
+        receipt={id,result:'unknown'};
       }
-      return {alerts:{items:items.filter(item=>item.id!==id),receipt}};
+      return {alerts:{items:items.filter(item=>item.id!==id),receipt,checkedAt}};
     });
   }
   function prepareRoom(id:number,ready:(room:Awaited<ReturnType<typeof api.appointment>>,
@@ -899,6 +923,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

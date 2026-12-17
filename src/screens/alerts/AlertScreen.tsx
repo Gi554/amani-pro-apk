@@ -41,7 +41,7 @@ export interface AlertScreenProps {
   onAccept: () => void;
   /** Relit les alertes. Ne prend rien en charge. */
   onCheck: () => void;
-  onWrite: () => void;
+  onWrite?: () => void;
   onCall?: () => void;
   onOpenFile?: () => void;
   onBack: () => void;
@@ -141,13 +141,13 @@ function OpenAlert({
         {reach ? (
           <View style={{ gap: spacing.sm }}>
             {onCall ? <Button icon="phone" label="Appeler" disabled={!!busy} onPress={onCall} /> : null}
-            <Button
+            {onWrite ? <Button
               variant={onCall ? 'outline' : 'primary'}
               icon="talk"
               label="Écrire"
               disabled={!!busy}
               onPress={onWrite}
-            />
+            /> : <Notice message="Conversation indisponible. Le destinataire n’a pas pu être vérifié." />}
             {onOpenFile ? (
               <MenuRow
                 icon="person"

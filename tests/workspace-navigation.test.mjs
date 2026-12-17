@@ -10,14 +10,15 @@ const {outputText}=ts.transpileModule(source,{compilerOptions:{
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Exercise the real route callbacks with in-memory hooks and no native or network access.
-function app(overrides={}){
+function app(overrides={},alertsEnabled=false){
   let cursor=0;
   const state={step:'verified',approved:true,identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={};
   const session={snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
+  if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},AppState:{currentState:'active'},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:()=>{},useRef:v=>memory[cursor++]??={current:v},
     useState:v=>{
@@ -32,10 +33,10 @@ function app(overrides={}){
     if(node.type===name||node.props?.title===name)return node.props;
     return find(node.props?.children,name);
   }
-  return name=>{
+  return (name,required=true)=>{
     cursor=0;
     const props=find(out.default(),name);
-    assert.ok(props,name);
+    if(required)assert.ok(props,name);
     return props;
   };
 }
@@ -59,4 +60,28 @@ test('income, claim form, list and back preserve pagination and keep payouts dis
   screen('EarningsScreen').onClaim(row);
   screen('ClaimForm').submit({operation:12});await tick();
   assert.equal(screen('Workspace').current,'space');
+});
+
+test('the alert entry stays hidden by default and reading a detail never accepts it',async()=>{
+  const hidden=app();
+  hidden('Workspace').onSelect('space');
+  assert.equal(hidden('Alertes attribuées',false),undefined);
+  const calls=[];
+  const screen=app({
+    openAlerts(){this.snapshot().alerts={checkedAt:50,items:[{id:7,time:22,escalated:false}]};},
+    acknowledgeAlert(id){
+      calls.push(id);
+      this.snapshot().alerts={items:[],receipt:{id,result:'unknown'}};
+    },
+  },true);
+  screen('Workspace').onSelect('space');
+  screen('Alertes attribuées').onPress();await tick();
+  assert.equal(screen('AlertsScreen').checkedAt,50);
+  screen('AlertsScreen').onOpen(7);
+  assert.deepEqual(calls,[]);
+  screen('AlertScreen').onAccept();await tick();
+  assert.equal(screen('AlertScreen').alert.id,7);
+  assert.equal(screen('AlertScreen').onWrite,undefined);
+  screen('AlertScreen').onCheck();await tick();
+  assert.deepEqual(calls,[7]);
 });

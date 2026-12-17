@@ -23,7 +23,8 @@ function checkChat(status:number,expected=200){
   if(status!==expected)throw Error(expected===201?'chat-check':'unavailable');
 }
 export type PendingAlert={id:number;time:number;escalated:boolean};
-export type AlertDesk={items:PendingAlert[];receipt?:'mine'|'other'|'unknown'};
+type AlertReceipt={id:number;result:'mine'|'other'|'unknown';patient?:number};
+export type AlertDesk={items:PendingAlert[];receipt?:AlertReceipt;checkedAt:number};
 export type MoneySummary={month:string;gross:string;commission:string;net:string;currency:string};
 export type Wallet={available:string;pending:string;requested:string;withdrawn:string;total:string;currency:string};
 const disputeStates=new Map([['OPEN','Ouverte'],['IN_PROGRESS','En cours'],['RESOLVED','Résolue'],['REJECTED','Rejetée']]);
@@ -296,14 +297,17 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         return {id:row.id,time,escalated:row.escalated};
       }).sort((a,b)=>a.time-b.time);
     },
-    async acknowledge(access:string,id:number,s:AbortSignal):Promise<'mine'|'other'|'unknown'>{
+    async acknowledge(access:string,id:number,s:AbortSignal):Promise<AlertReceipt>{
       if(!Number.isSafeInteger(id)||id<=0)throw Error('denied');
       const reply=await request('/api/pro/distress/'+id+'/acknowledge/',s,{},access);
       if(reply.status===401||reply.status===403)throw Error('denied');
       const {status,by_me,already_acknowledged}=reply.data;
-      if(reply.status!==200||status!=='ACKNOWLEDGED'||typeof already_acknowledged!=='boolean')return 'unknown';
-      if(by_me===true)return 'mine';
-      return by_me===false&&already_acknowledged?'other':'unknown';
+      if(reply.status!==200||status!=='ACKNOWLEDGED'||typeof already_acknowledged!=='boolean')return {id,result:'unknown'};
+      if(by_me===true){
+        const patient=(reply.data.patient as Payload|undefined)?.id;
+        return {id,result:'mine',...(valid(patient)?{patient}:{})};
+      }
+      return {id,result:by_me===false&&already_acknowledged?'other':'unknown'};
     },
     async incomingVisit(access:string,owner:number,user:number,s:AbortSignal,expected?:string){
       const {status,data}=await request('/api/calls/incoming/',s,undefined,access);
