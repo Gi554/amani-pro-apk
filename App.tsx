@@ -2,6 +2,8 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
+import {MediaControls} from './src/navigation/MediaControls';
+import {attachmentTypes,describeAttachment} from './src/services/messaging';
 import {ChatPanel} from './src/navigation/ChatPanel';
 import {LinksPanel} from './src/navigation/LinksPanel';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
@@ -99,12 +101,25 @@ export default function App(){
     });
     return ()=>back.remove();
   },[state.step,section,busy]);
+  const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const picker=useRef(0);
+  async function attach(thread:string){
+    const attempt=++picker.current;
+    setNotice('');
+    try{
+      const result=await File.pickFileAsync({mimeTypes:attachmentTypes});
+      if(result.canceled||attempt!==picker.current)return;
+      describeAttachment(result.result);
+      setAttachment({owner,thread,file:result.result});
+    }catch{
+      if(attempt===picker.current)setNotice('Format ou taille de fichier non accepté.');
+    }
+  }
   const owner=state.step==='verified'?JSON.stringify(state.identity):'';
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'&&state.step!=='locked'){
-      show('home');confirmReceipt(false);
+      show('home');confirmReceipt(false);setAttachment(undefined);
       picker.current++;
       setDraft(undefined);
     }
@@ -254,6 +269,19 @@ export default function App(){
         {state.approved&&<ChatPanel live={!!state.live} watch={session.watchChat} inbox={state.inbox} chat={state.chat} busy={busy}
           open={page=>void perform(()=>session.openInbox(page))}
           read={(id,text,done)=>void perform(async()=>{await session.openChat(id,text);done?.();})}/>}
+        {state.approved&&attachment&&attachment.owner===owner&&state.chat?.thread.id!==attachment.thread&&<>
+          <Text>Pièce en attente dans la discussion {attachment.thread.slice(0,8)}. Rouvrez cette discussion pour confirmer.</Text>
+          {button('Abandonner la pièce',()=>setAttachment(undefined))}
+        </>}
+        {state.approved&&state.chat&&<MediaControls key={state.chat.thread.id} busy={busy}
+          file={attachment?.owner===owner&&attachment.thread===state.chat.thread.id?attachment.file:undefined}
+          pick={()=>void attach(state.chat!.thread.id)} remove={()=>setAttachment(undefined)}
+          send={async upload=>{
+            if(session.snapshot()!==state)return false;
+            let sent=false;
+            await perform(async()=>{await session.openChat(state.chat!.thread.id,upload);sent=true;});
+            return sent;
+          }}/>}
         {state.approved&&<LinksPanel links={state.links} busy={busy}
           open={page=>void perform(()=>session.openLinks(page))}
           decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}

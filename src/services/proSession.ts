@@ -1,5 +1,5 @@
 import type {prepareRegistration,evidencePart} from './registration';
-import type {createProApi, Reply, AlertDesk, Chat, Inbox, Links, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
+import type {createProApi, Reply, Upload, AlertDesk, Chat, Inbox, Links, MeetingChange, SlotChange, Agenda, AgendaKind} from '../api/proApi';
 
 type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
@@ -495,7 +495,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   function openInbox(page=1){
     return work(async(access,previous,s)=>({inbox:await api.inbox(access,previous.identity.userId,page,s)}));
   }
-  function openChat(id:string,body?:string){
+  function openChat(id:string,body?:string|Upload){
     return work(async(access,previous,s)=>{
       const thread=previous.inbox?.threads.find(item=>item.id===id)??previous.chat?.thread;
       if(!thread||thread.id!==id||(body!==undefined&&previous.chat?.thread.id!==id))throw Error('chat-access');
