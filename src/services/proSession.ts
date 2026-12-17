@@ -591,6 +591,22 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   async function audio(message:string,create:typeof import('./attachment').createAttachment,s:AbortSignal){
     return (await messageFile(message,'AUDIO',create,s)).bytes;
   }
+  async function resourceFile(id:number,load:typeof import('./attachment').downloadMedia,s:AbortSignal){
+    if(state.step!=='verified'||!state.approved||!state.library)throw Error('denied');
+    const {identity,library}=state;
+    const row=library.rows.find(item=>item.id===id);
+    const allowed=()=>state.step==='verified'&&state.approved&&state.library===library&&
+      state.identity.userId===identity.userId&&foreground()&&!s.aborted;
+    if(!row?.active||row.linkHost||!allowed())throw Error('denied');
+    const saved=JSON.parse((await serial(vault.read))??'null');
+    if(!allowed()||!token(saved?.access)||saved.userId!==identity.userId||saved.profileId!==identity.profileId)
+      throw Error('denied');
+    const file=await api.resourceFile(saved.access,identity.userId,row,s,load);
+    const kind=row.kind==='PODCAST'?'AUDIO':row.kind;
+    const matches=kind==='DOCUMENT'?['text/plain','application/pdf'].includes(file.mime):file.mime.startsWith(kind.toLowerCase()+'/');
+    if(!allowed()||!matches){file.bytes.fill(0);throw Error('denied');}
+    return file;
+  }
   async function messageFile(message:string,kind:'IMAGE'|'FILE'|'VIDEO'|'AUDIO',
     create:typeof import('./attachment').createAttachment,s:AbortSignal){
     if(state.step!=='verified'||!state.approved||!state.chat)throw Error('denied');
@@ -967,6 +983,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,messageFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

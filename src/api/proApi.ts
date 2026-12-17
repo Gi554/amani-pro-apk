@@ -60,7 +60,14 @@ function balance(data:Payload|undefined):Wallet|null{
     {available,pending,requested,withdrawn,total,currency:data.currency}:null;
 }
 export type Notices={items:{id:number;label:string;read:boolean;time:number}[];page:number;more:boolean};
-export type Resource={id:number;title:string;description:string;kind:string;published:boolean;active:boolean;stamp:string};
+export function videoHost(value:unknown){
+  if(typeof value==='string')try{
+    const url=new URL(value);
+    if(url.protocol==='https:'&&!url.username&&!url.password)return url.host;
+  }catch{}
+  return undefined;
+}
+export type Resource={linkHost?:string;id:number;title:string;description:string;kind:string;published:boolean;active:boolean;stamp:string};
 export type Library={rows:Resource[]};
 export type ResourceDraft={id?:number;title:string;description:string;kind:string;video?:string;file?:Upload};
 const formatsForResource=new Map([['DOCUMENT','FILE'],['PODCAST','AUDIO'],['VIDEO','VIDEO'],['AUDIO','AUDIO'],['IMAGE','IMAGE']]);
@@ -69,7 +76,8 @@ function resource(data:Payload,user:number):Resource|null{
   if(data.created_by!==user||typeof id!=='number'||!Number.isSafeInteger(id)||id<1||
     typeof title!=='string'||typeof description!=='string'||typeof kind!=='string'||!formatsForResource.has(kind)||
     typeof published!=='boolean'||typeof active!=='boolean'||typeof stamp!=='string'||instant(stamp)===null)return null;
-  return {id,title,description,kind,published,active,stamp};
+  const linkHost=kind==='VIDEO'&&!data.file_url&&!data.file?videoHost(data.url):undefined;
+  return {id,title,description,kind,published,active,stamp,...(linkHost?{linkHost}:{})};
 }
 type Group={channel?:string;id:number;title:string;schedule:string;languages:string;capacity:number;live:boolean;archived:boolean;members:number[];stamp:string};
 export type GroupThread={id:number;messages:{id:string;time:number;mine:boolean;author:string;text:string}[]};
@@ -534,6 +542,14 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         items.push({id:row.id,time,read:row.is_read,label:labels.get(row.notification_type)??'Notification Amani'});
       }
       return {items,page,more:!!data.next};
+    },
+    async resourceFile(access:string,user:number,base:Resource,s:AbortSignal,load:typeof import('../services/attachment').downloadMedia){
+      const {status,data}=await request('/api/contents/'+base.id+'/',s,undefined,access);
+      const row=status===200&&resource(data,user);
+      const path=data?.file_url||data?.file;
+      if(!row||!row.active||row.id!==base.id||row.kind!==base.kind||row.stamp!==base.stamp||
+        typeof path!=='string'||s.aborted)throw Error('denied');
+      return load(path,origin,s);
     },
     async library(access:string,user:number,s:AbortSignal):Promise<Library>{
       const own=new Map<number,Resource>();

@@ -15,7 +15,7 @@ const player=requireOptionalNativeModule<{
 let serial=0;
 
 
-export function VoicePlayer({id,mine}:{id:string;mine:boolean}){
+export function VoicePlayer({id,mine,load}:{load?:import('../services/attachment').PreviewLoader;id:string;mine:boolean}){
   const covered=useContext(CallCover);
   const [position,report]=useState<Position>();
   const [busy,setBusy]=useState(false);
@@ -45,13 +45,13 @@ export function VoicePlayer({id,mine}:{id:string;mine:boolean}){
     return ()=>clearInterval(timer);
   },[position?.playing]);
   async function toggle(){
-    if(!player||busy||AppState.currentState!=='active')return;
+    if(!player||busy||covered||AppState.currentState!=='active')return;
     setBusy(true);warn(false);
     const current=job.current??{key:'voice-'+(++serial),abort:new AbortController()};
     job.current=current;
     try{
       if(!position){
-        const data=await session.audio(id,createAttachment,current.abort.signal);
+        const data=load?(await load(current.abort.signal)).bytes:await session.audio(id,createAttachment,current.abort.signal);
         try{
           if(current!==job.current)return;
           await player.prepare(current.key,data);

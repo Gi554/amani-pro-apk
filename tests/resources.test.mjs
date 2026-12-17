@@ -91,3 +91,46 @@ test('archiving refuses reassignment and publication, never repeats an unconfirm
     assert.equal(calls.filter(c=>c.method==='DELETE').length,stale?0:1);
   }
 });
+import {downloadMedia} from '../src/services/attachment.ts';
+const video={...item,file_url:'/api/media/signature/clip.mp4'};
+test('resource preview checks detail and uses a credential-free signed download',async()=>{
+  const {session,calls,stored}=await setup(profile,[200,profile],[200,[video]],[200,video]);
+  await session.openLibrary();
+  const file=await session.resourceFile(1,(url,origin,s)=>downloadMedia(url,origin,s,async(path,opts)=>{
+    assert.equal(path,origin+video.file_url);
+    assert.equal(opts.credentials,'omit');
+    assert.equal(opts.redirect,'error');
+    return new Response('demo',{headers:{'content-type':'video/mp4'}});
+  }),new AbortController().signal);
+  assert.equal(file.bytes.length,4);
+  assert.match(calls.at(-1).path,/contents\/1\/$/);
+  assert.doesNotMatch(stored()+JSON.stringify(session.snapshot()),/signature/);
+});
+test('changed, reassigned or archived content is never downloaded',async()=>{
+  for(const change of [{created_by:5},{is_active:false},{id:8},{content_type:'IMAGE'},{updated_at:'2026-12-14T02:00:00Z'}]){
+    const {session}=await setup(profile,[200,profile],[200,[video]],[200,{...video,...change}]);
+    await session.openLibrary();
+    let downloaded=false;
+    await assert.rejects(session.resourceFile(1,async()=>{downloaded=true},new AbortController().signal));
+    assert.equal(downloaded,false);
+  }
+});
+test('wrong format or lock during resource opening clears bytes',async()=>{
+  for(const lock of [true,false]){
+    const {session}=await setup(profile,[200,profile],[200,[video]],[200,video]);
+    await session.openLibrary();
+    const bytes=new Uint8Array([8]);
+    await assert.rejects(session.resourceFile(1,async()=>{
+      if(lock)session.lock();
+      return {mime:lock?'video/mp4':'image/png',bytes};
+    },new AbortController().signal));
+    assert.equal(bytes[0],0);
+  }
+});
+test('external video retains only host and cannot trigger download',async()=>{
+  const {session}=await setup(profile,[200,profile],[200,[{...item,url:'https://example.invalid/?secret'}]]);
+  await session.openLibrary();
+  assert.equal(session.snapshot().library.rows[0].linkHost,'example.invalid');
+  assert.doesNotMatch(JSON.stringify(session.snapshot()),/secret/);
+  await assert.rejects(session.resourceFile(1,downloadMedia,new AbortController().signal));
+});
