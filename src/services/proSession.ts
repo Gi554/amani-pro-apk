@@ -6,7 +6,7 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; inbox?:Inbox; alerts?:AlertDesk; earnings?:Earnings; notices?:Notices; library?:Library; groups?:Groups; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; earnings?:Earnings; notices?:Notices; library?:Library; groups?:Groups; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -479,7 +479,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'earnings'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'links'|'chat'|'inbox'>>>){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'disputes'|'earnings'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'links'|'chat'|'inbox'>>>){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -644,6 +644,9 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {};
     });
   }
+  function openDisputes(page=1){
+    return work(async(access,_previous,s)=>({disputes:await api.disputes(access,page,s)}));
+  }
   function openEarnings(page=1){
     return work(async(access,previous,s)=>({earnings:await api.earnings(access,page,s)}));
   }
@@ -786,6 +789,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroups,openLibrary,saveDraft,openNotices,watchNotices,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroups,openLibrary,saveDraft,openNotices,watchNotices,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,acknowledgeAlert,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
