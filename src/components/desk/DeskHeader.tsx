@@ -1,18 +1,22 @@
 import { StatusBar, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg from 'react-native-svg';
-import { AmaniMark, IconButton, ProText } from '../../components';
-import { Cup } from '../../components/desk/objects';
 import { radii, spacing, TableSurface, useTheme } from '../../theme';
+import { IconButton } from '../actions/IconButton';
+import { AmaniMark } from '../brand/AmaniMark';
+import { ProText } from '../text/ProText';
+import { ClosedNotebook, Cup } from './objects';
 
-export interface DayHeaderProps {
+export interface DeskHeaderProps {
   title: string;
   summary?: string;
+  /** Objet posé au bord de la table. */
+  object?: 'cup' | 'notebook';
   onOpenAlerts?: () => void;
 }
 
-/** Le bord de la table, avec la tasse du matin. */
-export function DayHeader(props: DayHeaderProps) {
+/** Haut d'un onglet : le bord de la table, avec un objet. */
+export function DeskHeader(props: DeskHeaderProps) {
   return (
     <TableSurface>
       <Header {...props} />
@@ -20,11 +24,11 @@ export function DayHeader(props: DayHeaderProps) {
   );
 }
 
-function Header({ title, summary, onOpenAlerts }: DayHeaderProps) {
+function Header({ title, summary, object = 'cup', onOpenAlerts }: DeskHeaderProps) {
   const { colors } = useTheme();
   const { top } = useSafeAreaInsets();
   const { fontScale, width } = useWindowDimensions();
-  const cup = fontScale <= 1.3 && width >= 340;
+  const room = fontScale <= 1.3 && width >= 340;
   return (
     <View
       style={{
@@ -36,14 +40,18 @@ function Header({ title, summary, onOpenAlerts }: DayHeaderProps) {
       }}
     >
       <StatusBar barStyle="light-content" />
-      {cup ? (
+      {room ? (
         <View
           pointerEvents="none"
           importantForAccessibility="no-hide-descendants"
           style={{ position: 'absolute', right: -14, bottom: 0 }}
         >
           <Svg width={124} height={104} viewBox="0 0 124 104" accessible={false}>
-            <Cup x={60} y={62} scale={0.95} rotate={-18} />
+            {object === 'cup' ? (
+              <Cup x={60} y={62} scale={0.95} rotate={-18} />
+            ) : (
+              <ClosedNotebook x={64} y={78} scale={0.66} rotate={-12} />
+            )}
           </Svg>
         </View>
       ) : null}
@@ -54,7 +62,7 @@ function Header({ title, summary, onOpenAlerts }: DayHeaderProps) {
         </ProText>
         {onOpenAlerts ? <IconButton icon="bell" label="Alertes" onPress={onOpenAlerts} /> : null}
       </View>
-      <View style={{ paddingTop: spacing.xs, paddingRight: cup ? 100 : 0 }}>
+      <View style={{ paddingTop: spacing.xs, paddingRight: room ? 100 : 0 }}>
         <ProText variant="title">{title}</ProText>
         {summary ? <ProText color="inkMuted">{summary}</ProText> : null}
       </View>
