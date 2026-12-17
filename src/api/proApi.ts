@@ -89,7 +89,7 @@ function validateWrite(status:number,expected:number){
 function future(time:number){
   return Number.isFinite(new Date(time).getTime())&&time>Date.now();
 }
-type Entry={code:string;id:number;start:number|null;end:number|null;status:string;mode:string};
+type Entry={label?:string;code:string;id:number;start:number|null;end:number|null;status:string;mode:string};
 export type MeetingChange={action:'confirm'|'cancel'|'start'|'complete';id:number}|{action:'reschedule';id:number;slotId:number};
 export type Agenda={options?:Agenda;moving?:number;kind:AgendaKind;page:number;next:boolean;entries:Entry[];partial:boolean};
 const slotLabels=new Map([['AVAILABLE','Libre'],['BOOKED','Réservé'],['CANCELLED','Annulé']]);
@@ -120,7 +120,10 @@ function parseAgenda(data:Payload,kind:AgendaKind,page:number,owner:number):Agen
     if(!status||mode===undefined||start===null||(slots&&(end===null||end<=start)))partial=true;
     if(slots&&(start===null||end===null||end<=start))continue;
     seen.add(row.id);
-    entries.push({code:status?row.status:'UNKNOWN',id:row.id,start,end,status:status??'Statut inconnu',mode:mode??'Mode inconnu'});
+    const patient=slots?undefined:row.connection_detail?.patient_detail;
+    const alias=patient?.use_pseudonym===true&&typeof patient.pseudonym==='string'?patient.pseudonym.trim():'';
+    const label=/^[\p{L}\p{M}\p{N}_ -]{1,48}$/u.test(alias)?alias:undefined;
+    entries.push({...(label?{label}:{}),code:status?row.status:'UNKNOWN',id:row.id,start,end,status:status??'Statut inconnu',mode:mode??'Mode inconnu'});
   }
   entries.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity));
   return {kind,page,entries,partial,next:typeof data.next==='string'&&data.next.length>0};

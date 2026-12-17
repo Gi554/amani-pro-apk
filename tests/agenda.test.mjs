@@ -75,3 +75,15 @@ test('late and malformed replies never fabricate an empty schedule',async()=>{
   await assert.rejects(attempt);
   assert.deepEqual(session.snapshot(),{step:'locked'});
 });
+
+test('agenda retains only explicitly enabled safe pseudonyms',async()=>{
+  const results=[{use_pseudonym:true,pseudonym:'  Étoile  '},{pseudonym:'private'},
+    {use_pseudonym:true,pseudonym:'private@example.invalid'}].map((patient,id)=>({
+      ...meeting,id:id+1,connection_detail:{professional_id:8,patient_detail:{name:'private',...patient}}
+    }));
+  const {session}=await setup(profile,[200,profile],[200,{results,next:null}]);
+  await session.openAgenda('consultations');
+  const {agenda}=session.snapshot();
+  assert.deepEqual(agenda.entries.map(row=>row.label),['Étoile',undefined,undefined]);
+  assert.doesNotMatch(JSON.stringify(agenda),/private/);
+});
