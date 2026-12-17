@@ -30,8 +30,21 @@ const patient=createResources(async path=>{
 assert.deepEqual((await patient.list()).map(r=>r.id),[1,4]);
 await assert.rejects(patient.detail(5));
 console.log('Pro authors isolated, draft hidden in filtered patient list and detail OK');
-const unfiltered=createResources(async()=>({status:200,data:rows}),()=>assert.fail());
-console.log('Patient trusts server filtering:',(await unfiltered.list()).some(r=>r.id===5));
+const unfiltered=createResources(async path=>{
+  if(path==='/api/contents/')return {status:200,data:rows};
+  if(path==='/api/favorites/')return {status:200,data:rows.map(content=>({content}))};
+  const row=rows.find(r=>path==='/api/contents/'+r.id+'/');
+  assert.ok(row);
+  return {status:200,data:row};
+},()=>assert.fail('No favorite write on unpublished content'));
+const ids=(await unfiltered.list()).map(r=>r.id);
+assert.deepEqual(ids,[1,4]);
+assert.deepEqual(await unfiltered.favorites(ids),ids);
+for(const id of [2,3,5]){
+  await assert.rejects(unfiltered.detail(id),/resource-unavailable/);
+  await assert.rejects(unfiltered.toggle(id),/resource-unavailable/);
+}
+console.log('Patient rejected hidden content in unfiltered lists, details and favorites OK');
 const event=(recipient,id)=>({recipient,id,is_read:false,notification_type:'MESSAGE',created_at:'2026-12-12T02:00:00Z',
   title:'Test',message:'Fictif',actor_email:'private@example.invalid',data:{url:'https://example.invalid'}});
 const inbox=[event(2,7),event(4,8)];

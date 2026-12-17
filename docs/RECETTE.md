@@ -24,7 +24,7 @@ Consigner la version, le modèle, Android, le réseau et le résultat de chaque 
 Avec les dépôts locaux `amani-apk` et `amani-pro-apk` côte à côte et Node 26, exécuter `node scripts/check-patient-pro.mjs` depuis le dépôt Pro. Le script lit les services Patient et Pro et utilise uniquement des réponses fictives en mémoire.
 
 - Deux auteurs et un patient parcourent des contenus de statuts différents. Les listes professionnelles sont filtrées par auteur, même sur plusieurs pages. Le patient ne doit pouvoir consulter aucun brouillon, y compris par son identifiant.
-- La simulation injecte aussi une liste incorrecte côté Patient pour indiquer si le client dépend entièrement du filtrage serveur. Si la sortie affiche `Patient trusts server filtering: true`, le client accepte un brouillon présent dans cette réponse incorrecte.
+- Avec Patient à partir de la PR #209, la simulation injecte aussi des réponses incorrectes pour les listes, le détail et les favoris. Elle échoue si Patient laisse passer un brouillon ou une archive, ou tente de modifier les favoris pour ce contenu.
 - Deux destinataires reçoivent puis lisent des notifications distinctes. Aucun accusé de lecture ne doit modifier la boîte de l’autre compte.
 
 Avant d’autoriser la diffusion, contrôler avec des fichiers fictifs sur le serveur de test que les routes de liste et de détail ainsi que le téléchargement direct du fichier refusent les brouillons d’un autre auteur. Une liste filtrée ne suffit pas à garantir la confidentialité du fichier.
