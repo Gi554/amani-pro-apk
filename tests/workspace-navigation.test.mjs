@@ -309,3 +309,20 @@ test('an unconfirmed claim stays open, cannot be resent and routes to the claims
   form.onOpenClaims();await tick();
   assert.ok(screen('ClaimsScreen'));
 });
+
+test('agenda opens history, changes filter and returns from detail to the same page', async()=>{
+  const life={};
+  const screen=app({openAgenda:async()=>{},openHistory:async(filter,page,id)=>{
+    if(id)life.state.historyEntry={id,code:filter};
+    else life.state.history={filter,page,entries:[{id:7}]};
+  }},false,false,life);
+  screen('Workspace').onSelect('agenda');await tick();
+  screen('AgendaScreen').onHistory();await tick();
+  screen('HistoryScreen').onOpen('NO_SHOW',2);await tick();
+  screen('HistoryScreen').onOpenEntry(7);await tick();
+  assert.equal(screen('HistoryEntryScreen').entry.code,'NO_SHOW');
+  screen('HistoryEntryScreen').onBack();
+  assert.equal(screen('HistoryScreen').history.page,2);
+  screen('HistoryScreen').onBack();
+  assert.equal(screen('AgendaScreen').kind,'consultations');
+});

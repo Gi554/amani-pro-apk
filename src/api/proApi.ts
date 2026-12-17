@@ -3,6 +3,7 @@ const origin = 'https://api-test.amanibj.com';
 // Enable only after the storage access checks in the release checklist pass.
 export const resourceUploadsEnabled=false;
 export const payoutTestEnabled=origin==='https://api-test.amanibj.com';
+import type {HistoryPage,HistoryEntry,HistoryFilter} from '../screens/history/historyRules';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
@@ -204,6 +205,19 @@ function parseAgenda(data:Payload,kind:AgendaKind,page:number,owner:number):Agen
   }
   entries.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity));
   return {kind,page,entries,partial,next:typeof data.next==='string'&&data.next.length>0};
+}
+
+function pastSession(row:Payload,filter:HistoryFilter,profile:number,user:number):HistoryEntry|undefined{
+  const [entry]=parseAgenda({results:[row]},'consultations',1,profile).entries;
+  if(!entry||entry.code!==filter)return;
+  const {id,start,label,mode}=entry;
+  const minutes=row.duration_minutes;
+  const actor=row.cancelled_by;
+  return {id,start,label,mode,code:filter,
+    durationMinutes:typeof minutes==='number'&&Number.isSafeInteger(minutes)&&minutes>0?minutes:undefined,
+    startedAt:instant(row.started_at)??undefined,endedAt:instant(row.ended_at)??undefined,
+    cancelledBy:filter==='CANCELLED'&&typeof actor==='number'&&Number.isSafeInteger(actor)&&actor>0
+      ?actor===user?'you':'other':undefined};
 }
 
 export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
@@ -948,6 +962,31 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       validateWrite(reply.status,200);
       const item=parseAgenda({results:[reply.data]},'consultations',1,owner);
       if(item.entries[0]?.id!==id)throw Error('agenda-conflict');
+      return item;
+    },
+    async history(access:string,profile:number,user:number,filter:HistoryFilter,page:number,s:AbortSignal):Promise<HistoryPage>{
+      if(!['COMPLETED','CANCELLED','NO_SHOW'].includes(filter)||!Number.isSafeInteger(page)||page<1)throw Error('unavailable');
+      const {status,data}=await request('/api/consultations/?status='+filter+'&page='+page,s,undefined,access);
+      if(status===401||status===403)throw Error('denied');
+      if(status===429)throw Error('limited');
+      if(status!==200||!Array.isArray(data.results))throw Error('unavailable');
+      const entries:HistoryEntry[]=[];
+      const seen=new Set<number>();
+      for(const row of data.results){
+        const item=pastSession(row,filter,profile,user);
+        if(!item||seen.has(item.id))continue;
+        seen.add(item.id);
+        entries.push(item);
+      }
+      return {filter,page,entries,partial:entries.length!==data.results.length,more:typeof data.next==='string'&&!!data.next};
+    },
+    async historyEntry(access:string,profile:number,user:number,filter:HistoryFilter,id:number,s:AbortSignal){
+      if(!Number.isSafeInteger(id)||id<=0)throw Error('unavailable');
+      const {status,data}=await request('/api/consultations/'+id+'/',s,undefined,access);
+      if(status===401||status===403)throw Error('denied');
+      if(status===429)throw Error('limited');
+      const item=status===200?pastSession(data,filter,profile,user):undefined;
+      if(!item||item.id!==id)throw Error('unavailable');
       return item;
     },
     async agenda(access:string,kind:AgendaKind,page:number,owner:number,s:AbortSignal){

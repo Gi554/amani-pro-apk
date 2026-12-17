@@ -7,7 +7,7 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; retryChat?:Chat['thread']; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; withdrawals?:import('../screens/finance/withdrawalRules').Withdrawals; payout?:'recorded'|'unknown'; claimReceipt?:string; claimOperation?:number; earnings?:Earnings; notices?:Notices;preferences?:import('../api/proApi').NoticePreferences; library?:Library; groups?:Groups; shared?:{id:number;file:Awaited<ReturnType<ReturnType<typeof createProApi>['shared']>>}; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; retryChat?:Chat['thread']; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; withdrawals?:import('../screens/finance/withdrawalRules').Withdrawals; payout?:'recorded'|'unknown'; claimReceipt?:string; claimOperation?:number; earnings?:Earnings; notices?:Notices;preferences?:import('../api/proApi').NoticePreferences; library?:Library; groups?:Groups; shared?:{id:number;file:Awaited<ReturnType<ReturnType<typeof createProApi>['shared']>>}; links?:Links; history?:import('../screens/history/historyRules').HistoryPage;historyEntry?:import('../screens/history/historyRules').HistoryEntry;agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -481,7 +481,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'withdrawals'|'payout'|'claimReceipt'|'claimOperation'|'disputes'|'earnings'|'preferences'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'shared'|'links'|'chat'|'inbox'>>>,retryId?:string){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'withdrawals'|'payout'|'claimReceipt'|'claimOperation'|'disputes'|'earnings'|'preferences'|'notices'|'library'|'groups'|'history'|'historyEntry'|'agenda'|'alerts'|'day'|'shared'|'links'|'chat'|'inbox'>>>,retryId?:string){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -1019,6 +1019,15 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {agenda:await api.entry(access,previous.identity.profileId,id,s)};
     });
   }
+  function openHistory(filter:import('../screens/history/historyRules').HistoryFilter,page=1,id?:number){
+    return work(async(access,previous,s)=>{
+      const {profileId,userId}=previous.identity;
+      if(id===undefined)return {history:await api.history(access,profileId,userId,filter,page,s),historyEntry:undefined};
+      const list=previous.history;
+      if(list?.filter!==filter||list.page!==page||!list.entries.some(item=>item.id===id))throw Error('unavailable');
+      return {historyEntry:await api.historyEntry(access,profileId,userId,filter,id,s)};
+    });
+  }
   function openAgenda(kind:AgendaKind,page=1){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
@@ -1077,6 +1086,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

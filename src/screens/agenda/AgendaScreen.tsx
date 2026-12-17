@@ -30,6 +30,7 @@ export interface AgendaScreenProps {
   /** Dernière modification confirmée par le serveur. */
   done?: AgendaDone;
   onOpen: (kind: AgendaKind, page: number) => void;
+  onHistory?: () => void;
   onOpenMeeting: (id: number) => void;
   onOpenSlot: (id: number) => void;
   onNewSlot: () => void;
@@ -49,6 +50,7 @@ export function AgendaScreen({
   error,
   done,
   onOpen,
+  onHistory,
   onOpenMeeting,
   onOpenSlot,
   onNewSlot,
@@ -82,6 +84,9 @@ export function AgendaScreen({
           disabled={refreshing}
           onChange={(next) => onOpen(next, 1)}
         />
+        {!slots && onHistory ? (
+          <Button label="Historique des consultations" disabled={refreshing} onPress={onHistory} />
+        ) : null}
         {error ? (
           <Notice
             title={agenda ? 'Agenda non actualisé' : 'Agenda indisponible'}

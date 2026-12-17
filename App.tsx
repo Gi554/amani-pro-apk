@@ -17,6 +17,7 @@ import type {WorkspaceTab} from './src/components';
 import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
+import {HistoryScreen,HistoryEntryScreen,toHistoryError,type HistoryFilter} from './src/screens/history';
 import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type AgendaDone,type AgendaEntry} from './src/screens/agenda';
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesScreen,NoticeSettingsScreen,toNoticeError} from './src/screens/notices';
@@ -122,7 +123,8 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
-  const [panel,setPanel]=useState<'profile'|'pricing'|'resources'|'notices'|'preferences'>();
+  const [panel,setPanel]=useState<'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
+  const [past,setPast]=useState<{filter:HistoryFilter;page:number;id?:number}>({filter:'COMPLETED',page:1});
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
@@ -159,7 +161,7 @@ export default function App(){
     (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(panel==='history'||panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -332,7 +334,7 @@ export default function App(){
     responding.current=true;answer(choice);failCall(undefined);
     void session.answerIncoming(offer,choice,(visit,transport)=>{
       edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);setDone(undefined);
-      navigate('home');setKind('consultations');setTab('agenda');
+      navigate('home');setPanel(undefined);setKind('consultations');setTab('agenda');
       setRoom({...visit,accepted:visit.callId,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
     }).then(()=>offerCall(undefined)).catch(()=>{
       if(session.snapshot().step==='verified')failCall(offer.callId);
@@ -414,6 +416,11 @@ export default function App(){
         edit({kind:'consultations',entry});
       });
     }else if(next==='agenda')openList(detail==='slots'?'slots':'consultations');
+  }
+  function history(filter:HistoryFilter,page:number,id?:number){
+    if(busy||room||state.step!=='verified'||!state.approved||session.snapshot()!==state)return;
+    setPanel('history');setPast({filter,page,id});setDone(undefined);
+    void perform(()=>session.openHistory(filter,page,id));
   }
   function openList(next:AgendaKind,page=1){
     if(busy)return;
@@ -759,6 +766,17 @@ export default function App(){
           holdPrice({owner,pricing:state.pricing});
           void perform(()=>session.savePrice(base,change)).finally(()=>holdPrice(undefined));
         }}/>}
+    {workspace&&visible&&panel==='history'&&state.step==='verified'&&state.approved&&!room&&(
+      past.id===undefined?<HistoryScreen filter={past.filter} refreshing={busy}
+        history={state.history?.filter===past.filter?state.history:undefined}
+        error={reasonCode?toHistoryError(reasonCode):undefined} onOpen={history}
+        onOpenEntry={id=>{if(state.history?.filter===past.filter)history(past.filter,state.history.page,id);}}
+        onBack={()=>{if(!busy){setPanel(undefined);setReasonCode('');setNotice('');}}}/>:
+      <HistoryEntryScreen refreshing={busy} error={reasonCode?toHistoryError(reasonCode):undefined}
+        entry={!busy&&!reasonCode&&state.historyEntry?.id===past.id?state.historyEntry:undefined}
+        onReload={()=>history(past.filter,past.page,past.id)}
+        onBack={()=>{if(!busy){setPast({filter:past.filter,page:past.page});setReasonCode('');setNotice('');}}}/>
+    )}
     {workspace&&visible&&panel==='preferences'&&state.step==='verified'&&state.approved&&!room&&
       <NoticeSettingsScreen preferences={state.preferences} busy={busy} error={reasonCode?toNoticeError(reasonCode):undefined}
         onBack={()=>notifications()} onReload={()=>settings()} onToggle={settings}/>}
@@ -776,7 +794,7 @@ export default function App(){
           load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
           remove={()=>{setRestored(undefined);chooseResource(undefined);}}
           save={input=>changeResource(()=>session.saveDraft(input))}/>}
-    {workspace&&visible&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {workspace&&visible&&panel!=='history'&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -797,7 +815,7 @@ export default function App(){
       section==='home'&&tab==='people'?<PeopleScreen role={state.identity.role} links={state.links}
         refreshing={busy} error={reasonCode?toPeopleError(reasonCode):undefined} done={decision}
         onOpenPage={openPeople} onOpenPerson={visit} onOpenRequest={visit}/>:
-      section==='home'&&tab==='agenda'?<AgendaScreen role={state.identity.role} kind={kind}
+      section==='home'&&tab==='agenda'?<AgendaScreen onHistory={()=>history('COMPLETED',1)} role={state.identity.role} kind={kind}
         agenda={state.agenda?.kind===kind?state.agenda:undefined} refreshing={busy} done={done}
         error={reasonCode?toAgendaError(reasonCode):undefined} onOpen={openList}
         onOpenMeeting={id=>openEditor('consultations',id)} onOpenSlot={id=>openEditor('slots',id)}
