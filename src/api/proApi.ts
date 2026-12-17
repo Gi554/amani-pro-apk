@@ -321,6 +321,34 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         if(!active()||!path.startsWith('/api/calls/')||path.includes('..'))throw Error('denied');
       }
       return {
+        // Cancel a ringing call only. The REST end action also completes the appointment.
+        withdraw:async(id:string)=>{
+          if(!active()||!uuid(id))throw Error('denied');
+          const NativeSocket=WebSocket as unknown as new(url:string,protocols:string[],
+            options:{headers:Record<string,string>})=>WebSocket;
+          await new Promise<void>((resolve,reject)=>{
+            const socket=new NativeSocket(origin.replace('https:','wss:')+'/ws/call/'+id+'/',[],
+              {headers:{Authorization:'Bearer '+access}});
+            let done=false;
+            const timeout=setTimeout(()=>finish(false),10000);
+            function finish(ok:boolean){
+              if(done)return;
+              done=true;clearTimeout(timeout);
+              socket.close();
+              if(ok)resolve();else reject(Error('cancel-unconfirmed'));
+            }
+            socket.onerror=socket.onclose=()=>finish(false);
+            socket.onopen=()=>{
+              if(!active()||done){finish(false);return;}
+              try{socket.send(JSON.stringify({type:'call.ended',duration:0}));}
+              catch{finish(false);}
+            };
+            socket.onmessage=event=>{
+              try{if(JSON.parse(String(event.data))?.type==='call.ended')finish(true);}
+              catch{/* Ignore unrelated frames. */}
+            };
+          });
+        },
         get:(path:string,s?:AbortSignal)=>{
           check(path);
           return request(path,s??new AbortController().signal,undefined,access);

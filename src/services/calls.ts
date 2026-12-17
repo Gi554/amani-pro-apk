@@ -34,7 +34,7 @@ function signal(value:unknown,id:string){
   return {id:uuid(row.id),sender:row.sender,kind:row.signal_type,data:row.data};
 }
 /** Control plane only. Audio/video capture must be explicitly enabled by the UI. */
-export function createCalls(get:Get,post:Post,cancel?:(id:string)=>Promise<void>){
+export function createCalls(get:Get,post:Post,cancel?:(id:string)=>Promise<void>,withdrawPending=cancel){
   let dialing=false;
   /** Declined or ended here. The server may still list them until it has recorded it. */
   const closed=new Set<string>();
@@ -98,7 +98,7 @@ export function createCalls(get:Get,post:Post,cancel?:(id:string)=>Promise<void>
   }
   /** Stops our own unanswered call. One that was just accepted is left alone. */
   async function withdraw(id:string){
-    if(cancel&&(await detail(id)).status==='pending')await cancel(id);
+    if(withdrawPending&&(await detail(id)).status==='pending')await withdrawPending(id);
   }
   return {detail,withdraw,start,incoming,action,signals,sendSignal};
 }

@@ -360,7 +360,7 @@ export default function App(){
       onLoadSlots={page=>void perform(()=>session.chooseSlot(meeting.id,page))}
       onChange={change=>saveEntry(change.action,()=>session.changeMeeting(change))}
       onJoin={()=>void perform(()=>session.prepareRoom(meeting.id,(visit,transport)=>{
-        edit(undefined);setRoom({...visit,api:createCalls(transport.get,transport.post)});
+        edit(undefined);setRoom({...visit,label:meeting.label,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
       }))}/>;
   }
   function auth(){
