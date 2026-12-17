@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Notice, PlainPage, ProText, TextField, useBack } from '../../components';
+import {
+  Button,
+  LanguageField,
+  languageList,
+  Notice,
+  PlainPage,
+  ProText,
+  splitLanguages,
+  TextField,
+  useBack,
+} from '../../components';
 import { groupErrorMessage, type GroupError } from './groupMessages';
 import { checkGroup, MAX_CAPACITY, type GroupDraft, type NewGroup } from './groupRules';
 
@@ -71,13 +81,11 @@ export function NewGroupScreen({
         disabled={busy}
         maxLength={120}
       />
-      <TextField
+      <LanguageField
         label="Langues parlées (facultatif)"
-        hint="Par exemple : français et fon."
-        value={draft.languages}
-        onChangeText={(languages) => change({ languages })}
+        value={splitLanguages(draft.languages)}
+        onChange={(languages) => change({ languages: languageList(languages) })}
         disabled={busy}
-        maxLength={120}
       />
       <TextField
         label="Nombre de places"

@@ -3,10 +3,13 @@ import { View } from 'react-native';
 import {
   Button,
   ConfirmPanel,
+  LanguageField,
+  languageList,
   Notice,
   ObjectPage,
   PlainPage,
   ProText,
+  splitLanguages,
   TextField,
   useBack,
 } from '../../components';
@@ -228,14 +231,12 @@ function Fields({ role, draft, problems, onChange }: FieldsProps) {
           />
         </>
       ) : null}
-      <TextField
+      <LanguageField
         label="Langues parlées"
-        hint="Séparez-les par une virgule. Par exemple français, fon."
-        value={draft.languages}
-        onChangeText={(languages) => onChange({ languages })}
+        hint="Celles dans lesquelles vous pouvez accompagner une personne."
+        value={splitLanguages(draft.languages)}
+        onChange={(languages) => onChange({ languages: languages.join(', ') })}
         error={problem('languages')}
-        autoCapitalize="none"
-        autoCorrect={false}
       />
       <TextField
         label="Pays"
@@ -254,7 +255,7 @@ function Preview({ profile, role }: { profile: Profile; role: ProfileRole }) {
   const professional = role === 'PROFESSIONAL';
   const facts = [
     { label: 'Expérience', value: professional ? experience(profile.years_of_experience) : '' },
-    { label: 'Langues', value: profile.languages.join(', ') },
+    { label: 'Langues', value: languageList(profile.languages) },
     { label: 'Pays', value: profile.country },
   ];
   return (

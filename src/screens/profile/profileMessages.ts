@@ -28,7 +28,7 @@ export const profileErrorMessage = (error: ProfileError): string => errors[error
 export const fieldProblem: Record<ProfileField, string> = {
   bio: 'Écrivez au moins 30 caractères.',
   specialty: 'Indiquez votre spécialité.',
-  languages: 'Indiquez au moins une langue.',
+  languages: 'Choisissez au moins une langue.',
   country: 'Indiquez votre pays.',
   years: 'Indiquez un nombre d’années, 1 au minimum.',
 };

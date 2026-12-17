@@ -69,7 +69,7 @@ export function signUpProblems(
     check(
       values.languages.split(',').some((language) => !!language.trim()),
       'languages',
-      'Indiquez au moins une langue.',
+      'Choisissez au moins une langue.',
     );
     check(length(values.bio) >= 30, 'bio', LONG_TEXT);
   }

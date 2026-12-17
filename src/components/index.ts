@@ -19,6 +19,8 @@ export * from './forms/describeDocument';
 export * from './forms/ChoiceField';
 export * from './forms/CodeField';
 export * from './forms/DocumentField';
+export * from './forms/LanguageField';
+export * from './forms/languages';
 export * from './forms/SegmentedControl';
 export * from './forms/TextField';
 export * from './icons/Icon';

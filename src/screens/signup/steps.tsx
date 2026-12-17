@@ -1,9 +1,11 @@
 import {
   ChoiceField,
   DocumentField,
-  ProText,
-  TextField,
+  LanguageField,
   type PickedDocument,
+  ProText,
+  splitLanguages,
+  TextField,
 } from '../../components';
 import type { SignUpProblems, SignUpRole, SignUpValues } from './signUpRules';
 
@@ -119,15 +121,13 @@ export function PracticeStep({ role, values, problems, disabled, onChange }: Ste
           />
         </>
       )}
-      <TextField
+      <LanguageField
         label="Langues parlées"
-        hint="Séparez-les par une virgule. Par exemple français, fon."
-        value={values.languages}
-        onChangeText={(languages) => onChange({ languages })}
+        hint="Celles dans lesquelles vous pouvez accompagner une personne."
+        value={splitLanguages(values.languages)}
+        onChange={(languages) => onChange({ languages: languages.join(', ') })}
         error={problems.languages}
         disabled={disabled}
-        autoCapitalize="none"
-        autoCorrect={false}
       />
       <TextField
         label="Présentation"
