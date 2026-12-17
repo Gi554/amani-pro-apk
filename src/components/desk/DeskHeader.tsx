@@ -4,6 +4,7 @@ import Svg from 'react-native-svg';
 import { radii, spacing, TableSurface, useTheme } from '../../theme';
 import { IconButton } from '../actions/IconButton';
 import { AmaniMark } from '../brand/AmaniMark';
+import { BackRow } from '../layout/BackRow';
 import { ProText } from '../text/ProText';
 import { ClosedNotebook, Cup, Glasses, Phone } from './objects';
 
@@ -13,6 +14,10 @@ export interface DeskHeaderProps {
   /** Objet posé au bord de la table. */
   object?: 'cup' | 'notebook' | 'glasses' | 'phone';
   onOpenAlerts?: () => void;
+  /** Page ouverte depuis un onglet : la flèche de retour remplace le logo. */
+  onBack?: () => void;
+  /** À côté de la flèche de retour. */
+  heading?: string;
 }
 
 /** Haut d'un onglet : le bord de la table, avec un objet. */
@@ -24,7 +29,14 @@ export function DeskHeader(props: DeskHeaderProps) {
   );
 }
 
-function Header({ title, summary, object = 'cup', onOpenAlerts }: DeskHeaderProps) {
+function Header({
+  title,
+  summary,
+  object = 'cup',
+  onOpenAlerts,
+  onBack,
+  heading,
+}: DeskHeaderProps) {
   const { colors } = useTheme();
   const { top } = useSafeAreaInsets();
   const { fontScale, width } = useWindowDimensions();
@@ -59,13 +71,21 @@ function Header({ title, summary, object = 'cup', onOpenAlerts }: DeskHeaderProp
           </Svg>
         </View>
       ) : null}
-      <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <AmaniMark />
-        <ProText variant="heading" accessibilityRole="text" style={{ flex: 1 }}>
-          Amani Pro
-        </ProText>
-        {onOpenAlerts ? <IconButton icon="bell" label="Alertes" onPress={onOpenAlerts} /> : null}
-      </View>
+      {onBack ? (
+        <View style={{ minHeight: 56, justifyContent: 'center' }}>
+          <BackRow onBack={onBack} heading={heading} />
+        </View>
+      ) : (
+        <View
+          style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+        >
+          <AmaniMark />
+          <ProText variant="heading" accessibilityRole="text" style={{ flex: 1 }}>
+            Amani Pro
+          </ProText>
+          {onOpenAlerts ? <IconButton icon="bell" label="Alertes" onPress={onOpenAlerts} /> : null}
+        </View>
+      )}
       <View style={{ paddingTop: spacing.xs, paddingRight: room ? 100 : 0 }}>
         <ProText variant="title">{title}</ProText>
         {summary ? <ProText color="inkMuted">{summary}</ProText> : null}
