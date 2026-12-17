@@ -35,7 +35,7 @@ for(const role of ['PROFESSIONAL','VOLUNTEER']){
       ['/api/verify-otp/','POST',undefined,{email,purpose:'LOGIN_2FA',code:'123456'}],
       ['/api/pro/profile/','GET','Bearer short',undefined],
     ]);
-    assert.deepEqual(session.snapshot(),{step:'verified',identity:{userId:5,profileId:9,role},approved:true});
+    assert.deepEqual(session.snapshot(),{step:'verified',identity:{userId:5,profileId:9,role},approved:true,application:{status:'approved',documents:null}});
     assert.doesNotMatch(vault.value,/123456|fiction|demo@/);
     await session.logout();
     assert.equal(vault.value,null);
@@ -209,4 +209,66 @@ test('ambiguous or throttled reset is never replayed and a late reply is ignored
   gate.resolve([200,{message:'ok'}]);
   await assert.rejects(pending,/cancelled/);
   assert.equal(session.snapshot().step,'login');
+});
+
+test('refresh reads only the profile and keeps document links out of the session and vault',async()=>{
+  const certifications=[{id:1,name:'Diplôme',document:'https://secret.invalid'},{id:2,name:'file:///secret'}];
+  const {session,calls,vault}=await setup([[200,{...profile,certification_status:'PENDING',certifications}],
+    [200,{...profile,certifications:[]}]],saved);
+  await assert.rejects(session.refresh(),/denied/);
+  await session.unlock();
+  assert.deepEqual(session.snapshot().application,{status:'pending',documents:[{id:1,title:'Diplôme'},{id:2,title:'Justificatif'}]});
+  assert.equal(vault.value,saved);
+  await session.refresh();
+  assert.deepEqual(session.snapshot().application,{status:'approved',documents:[]});
+  assert.deepEqual(calls.map(c=>c.slice(0,2)),Array(2).fill(['/api/pro/profile/','GET']));
+});
+
+test('interview, refusal, invalid states and validation follow the volunteer dossier',async()=>{
+  const role='VOLUNTEER';
+  const cases=[['PENDING','DOSSIER','pending'],['PENDING','INTERVIEW','interview'],
+    ['APPROVED','INTERVIEW','unknown'],['APPROVED','REJECTED','rejected'],['REJECTED',null,'rejected'],
+    ['OTHER',null,'unknown'],['APPROVED','VALIDATED','approved']];
+  const {session}=await setup(cases.map(([certification_status,volunteer_application_stage])=>
+    [200,{...profile,role,certification_status,volunteer_application_stage,certifications:[{id:0}]}]),
+    JSON.stringify({...JSON.parse(saved),role}));
+  for(const [i,[,,status]] of cases.entries()){
+    await (i===0?session.unlock():session.refresh());
+    assert.deepEqual(session.snapshot().application,{status,documents:null});
+    assert.equal(session.snapshot().approved,status==='approved');
+  }
+});
+
+test('account changes in secure storage stop refresh before another request',async()=>{
+  const {session,calls,vault}=await setup([[200,profile]],saved);
+  await session.unlock();
+  vault.value=JSON.stringify({...JSON.parse(saved),profileId:10});
+  await assert.rejects(session.refresh(),/denied/);
+  assert.equal(calls.length,1);
+  assert.equal(vault.value,null);
+  assert.equal(session.snapshot().step,'login');
+});
+
+test('refresh never restores stale approval after a server failure or denial',async()=>{
+  for(const status of [503,403]){
+    const {session}=await setup([[200,profile],[status,{}]],saved);
+    await session.unlock();
+    await assert.rejects(session.refresh());
+    assert.deepEqual(session.snapshot(),{step:status===503?'locked':'login'});
+  }
+});
+
+test('locking during refresh discards the late dossier',async()=>{
+  let finish;
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const {session,calls}=await setup([[200,profile],pending],saved);
+  await session.unlock();
+  const attempt=session.refresh();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,2);
+  await assert.rejects(session.refresh(),/busy/);
+  session.lock();
+  finish([200,profile]);
+  await assert.rejects(attempt);
+  assert.deepEqual(session.snapshot(),{step:'locked'});
 });
