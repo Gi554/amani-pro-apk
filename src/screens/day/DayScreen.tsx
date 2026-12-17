@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import {
   AlertBand,
   Button,
@@ -7,6 +7,7 @@ import {
   DeskHeader,
   DeskPicture,
   Icon,
+  Loading,
   Monogram,
   Notice,
   ProText,
@@ -129,7 +130,7 @@ export function DayScreen({
           />
         ) : error ? null : (
           <Gutter>
-            <Loading />
+            <Loading label="Lecture de votre journée" />
           </Gutter>
         )}
         {/* Pendant la première lecture, l'attente est déjà annoncée au-dessus. */}
@@ -276,23 +277,6 @@ function Requests({ count, more, onPress }: { count: number; more: boolean; onPr
       </ProText>
       <Icon name="chevron" />
     </Pressable>
-  );
-}
-
-function Loading() {
-  const { colors } = useTheme();
-  return (
-    <View
-      accessible
-      accessibilityLabel="Lecture de votre journée"
-      accessibilityState={{ busy: true }}
-      style={{ minHeight: sizes.button, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
-    >
-      <ActivityIndicator color={colors.action} />
-      <ProText variant="reading" style={{ flex: 1 }}>
-        Lecture de votre journée
-      </ProText>
-    </View>
   );
 }
 

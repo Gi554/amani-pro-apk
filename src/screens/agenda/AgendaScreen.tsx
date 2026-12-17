@@ -3,7 +3,9 @@ import {
   Button,
   DeskHeader,
   DeskPicture,
+  Loading,
   Notice,
+  PageLinks,
   ProText,
   SegmentedControl,
 } from '../../components';
@@ -17,8 +19,6 @@ import {
   type Role,
 } from './agendaRules';
 import { DayList } from './DayList';
-import { Loading } from './Loading';
-import { PageLinks } from './PageLinks';
 
 export interface AgendaScreenProps {
   role: Role;
@@ -114,7 +114,12 @@ export function AgendaScreen({
                 onOpenSlots={() => onOpen('slots', 1)}
               />
             )}
-            <PageLinks agenda={agenda} busy={refreshing} onOpenPage={(page) => onOpen(kind, page)} />
+            <PageLinks
+              page={agenda.page}
+              next={agenda.next}
+              busy={refreshing}
+              onOpenPage={(page) => onOpen(kind, page)}
+            />
           </>
         ) : error ? (
           <DeskPicture />

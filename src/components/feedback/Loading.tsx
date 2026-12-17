@@ -1,7 +1,8 @@
 import { ActivityIndicator, View } from 'react-native';
-import { ProText } from '../../components';
 import { sizes, spacing, useTheme } from '../../theme';
+import { ProText } from '../text/ProText';
 
+/** Première lecture d'une page : dit ce qui est attendu. */
 export function Loading({ label }: { label: string }) {
   const { colors } = useTheme();
   return (
