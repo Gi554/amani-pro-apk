@@ -9,7 +9,8 @@ import {attachmentTypes,describeAttachment} from './src/services/messaging';
 
 import {PeopleScreen,RequestScreen,PersonScreen,toPeopleError,type PersonLink,type Decision} from './src/screens/people';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
-import {AlertDeskPanel,alertsEnabled} from './src/navigation/AlertDeskPanel';
+import {alertsEnabled} from './src/navigation/alertAccess';
+import {AlertScreen,AlertsScreen,toAlertError,type DistressAlert} from './src/screens/alerts';
 import {DayScreen,toDayError} from './src/screens/day';
 import type {WorkspaceTab} from './src/components';
 import {Workspace} from './src/navigation/DayPanel';
@@ -118,6 +119,8 @@ export default function App(){
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
+  const [desk,setDesk]=useState<'list'|DistressAlert>();
+  const [accepting,setAccepting]=useState(false);
   const [finance,setFinance]=useState<'earnings'|'claims'|Operation>();
   const [room,setRoom]=useState<Room>();
   const [offer,offerCall]=useState<Invitation>();
@@ -130,7 +133,7 @@ export default function App(){
   const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);}
+    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -142,7 +145,7 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance)))return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select('day');
@@ -153,7 +156,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,editor,person,thread,finance]);
+  },[state,section,busy,room,tab,editor,person,thread,finance,desk]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -225,7 +228,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);
+        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -274,7 +277,7 @@ export default function App(){
     if(!offer||!listening||responding.current)return;
     responding.current=true;answer(choice);failCall(undefined);
     void session.answerIncoming(offer,choice,(visit,transport)=>{
-      edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDone(undefined);
+      edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);setDone(undefined);
       navigate('home');setKind('consultations');setTab('agenda');
       setRoom({...visit,accepted:visit.callId,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
     }).then(()=>offerCall(undefined)).catch(()=>{
@@ -289,7 +292,7 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -350,7 +353,7 @@ export default function App(){
   }
   function openPeople(page:number){
     if(busy)return;
-    focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);
+    focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);
     void perform(()=>session.openLinks(page));
   }
   function visit(id:number){
@@ -398,6 +401,40 @@ export default function App(){
       onJoin={()=>void perform(()=>session.prepareRoom(meeting.id,(visit,transport)=>{
         edit(undefined);setRoom({...visit,label:meeting.label,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
       }))}/>;
+  }
+  function showAlerts(){
+    if(!alertsEnabled||busy||room)return;
+    setDesk('list');
+    void perform(session.openAlerts);
+  }
+  function alertDetail(){
+    if(!alertsEnabled||!desk||state.step!=='verified'||!state.approved)return null;
+    const error=reasonCode?toAlertError(reasonCode):undefined;
+    const data=state.alerts;
+    if(desk==='list')return <AlertsScreen desk={data} checkedAt={data?.checkedAt} refreshing={busy}
+      error={error} onRefresh={showAlerts} onBack={()=>{if(!busy){setDesk(undefined);setReasonCode('');setNotice('');}}}
+      onOpen={id=>{
+        const row=data?.items.find(item=>item.id===id);
+        if(!busy&&row&&session.snapshot()===state)setDesk(row);
+      }}/>;
+    const contact=data?.receipt?.id===desk.id&&data.receipt.result==='mine'&&data.receipt.patient;
+    return <AlertScreen key={desk.id} alert={desk} desk={data} error={error}
+      busy={busy?(accepting?'accept':'check'):undefined} onBack={showAlerts}
+      onCheck={()=>{if(!busy)void perform(session.openAlerts);}}
+      onAccept={()=>{
+        if(busy||session.snapshot()!==state)return;
+        setAccepting(true);
+        void perform(()=>session.acknowledgeAlert(desk.id)).finally(()=>setAccepting(false));
+      }}
+      onWrite={contact?()=>{
+        if(busy||session.snapshot()!==state)return;
+        void perform(async()=>{
+          await session.openAlertChat(desk.id);
+          const current=session.snapshot();
+          if(current.step!=='verified'||!current.approved||!current.chat)return;
+          setDesk(undefined);setTab('messages');enter({id:current.chat.thread.id,page:1});
+        });
+      }:undefined}/>;
   }
   function showFinance(screen:'earnings'|'claims',page=1){
     if(busy)return;
@@ -503,7 +540,8 @@ export default function App(){
     {workspace&&visible&&!room&&person&&peopleDetail()}
     {workspace&&visible&&!room&&thread&&conversation()}
     {workspace&&visible&&!room&&finance&&financeDetail()}
-    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&<Workspace approved={state.approved}
+    {workspace&&visible&&!room&&desk&&alertDetail()}
+    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -536,9 +574,7 @@ export default function App(){
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {(section==='profile'||tab==='space')&&button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
         {section==='home'&&<>
-        {alertsEnabled&&state.approved&&<AlertDeskPanel desk={state.alerts} busy={busy}
-          refresh={()=>void perform(session.openAlerts)}
-          accept={id=>{if(session.snapshot()===state)void perform(()=>session.acknowledgeAlert(id));}}/>}
+        {alertsEnabled&&tab==='space'&&state.approved&&button('Alertes attribuées',showAlerts)}
         {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
           data={state.groups} open={()=>void perform(()=>session.openGroups())}
           save={input=>{if(session.snapshot()===state)void perform(()=>session.openGroups(input),'Groupe mis à jour.');}}/>}

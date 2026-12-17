@@ -38,7 +38,7 @@ test('explicit confirmation only, distinguishes prior responder and lost replies
     const task=session.acknowledgeAlert(7);
     await assert.rejects(session.acknowledgeAlert(7),/busy/);
     await task;
-    assert.equal(session.snapshot().alerts.receipt,expected);
+    assert.deepEqual(session.snapshot().alerts.receipt,{id:7,result:expected});
     assert.equal(calls.filter(c=>c.method==='POST').length,1);
     session.lock();
     assert.deepEqual(session.snapshot(),{step:'locked'});
@@ -48,4 +48,25 @@ test('withdrawn or reassigned alert cannot be acknowledged',async()=>{
   const {session,calls}=await opened([200,{alerts:[]}]);
   await assert.rejects(session.acknowledgeAlert(7),/alert-refresh/);
   assert.ok(calls.every(c=>c.method==='GET'));
+});
+
+test('only a confirmed patient ID can open an existing verified private thread',async()=>{
+  const id='00000000-0000-4000-8000-000000000001';
+  const thread={id,type:'PRIVATE',participants:[{id:2},{id:4}],unread_count:1};
+  const link={id:2,patient:15,patient_user_id:4,professional_id:8,is_active:true,status:'ACCEPTED'};
+  const {session,calls}=await opened([200,pending],[200,{...ack,patient:{id:15,name:'private'}}],
+    [200,profile],[200,[link]],[200,[thread]],[200,thread],[200,[]]);
+  await session.acknowledgeAlert(7);
+  assert.doesNotMatch(JSON.stringify(session.snapshot()),/private/);
+  await session.openAlertChat(7);
+  assert.equal(session.snapshot().chat.thread.id,id);
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});
+test('a receipt cannot be reused for a different alert, guessed from a name or used after revocation',async()=>{
+  for(const [selected,patient] of [[8,{id:15}],[7,{name:'private'}],[7,{id:15}]]){
+    const {session,calls}=await opened([200,pending],[200,{...ack,patient}],[200,profile],[200,[]]);
+    await session.acknowledgeAlert(7);
+    await assert.rejects(session.openAlertChat(selected),/chat-access/);
+    assert.ok(!calls.some(c=>c.path.includes('/messaging/')));
+  }
 });
