@@ -130,3 +130,11 @@ test('unknown or mismatched withdrawal response never triggers a second submissi
     assert.equal(calls.filter(c=>c.method==='POST').length,1);
   }
 });
+test('a rejected amount can be corrected against a freshly verified operation',async()=>{
+  const {session}=await ready(tx,[200,{results:[]}],[400,{}],[200,profile],[200,stats],[200,{results:[tx]}],[200,{results:[]}],[201,record]);
+  await assert.rejects(session.fileClaim({...claim,amount:'250'}),/claim-invalid/);
+  assert.ok(session.snapshot().earnings);
+  await session.fileClaim(claim);
+  assert.equal(session.snapshot().claimOperation,claim.operation);
+  assert.equal(session.snapshot().claimReceipt,record.reference);
+});
