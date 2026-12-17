@@ -117,17 +117,24 @@ const LEAVES = [0, 1, 2, 3].map((index) => {
   };
 });
 
-export function Sprig(props: DeskObjectProps) {
+export function Sprig({ onLight = false, ...props }: DeskObjectProps & { onLight?: boolean }) {
+  const front = onLight ? c.violet : c.lilac;
+  const back = onLight ? c.violetDeep : c.violet;
   return (
     <Placed {...props}>
       {LEAVES.map(({ left, right }) => (
         <G key={left}>
-          <Path d={left} fill={c.violet} />
-          <Path d={right} fill={c.lilac} />
+          <Path d={left} fill={back} />
+          <Path d={right} fill={front} />
         </G>
       ))}
-      <Path d="M0 -36C-12 -50 -8 -66 0 -76C8 -66 12 -50 0 -36Z" fill={c.lilac} />
-      <Path d="M0 72V-50" stroke={c.lavender} strokeWidth={3.5} strokeLinecap="round" />
+      <Path d="M0 -36C-12 -50 -8 -66 0 -76C8 -66 12 -50 0 -36Z" fill={front} />
+      <Path
+        d="M0 72V-50"
+        stroke={onLight ? c.white : c.lavender}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+      />
     </Placed>
   );
 }
@@ -227,6 +234,101 @@ export function Key(props: DeskObjectProps) {
   return (
     <Placed {...props} shadow={shape(c.shadow)}>
       {shape(c.mango)}
+    </Placed>
+  );
+}
+
+const SEAL = Array.from({ length: 24 }, (_, index) => {
+  const angle = (index * Math.PI) / 12;
+  const radius = index % 2 ? 17 : 21;
+  const x = (20 + radius * Math.cos(angle)).toFixed(1);
+  const y = (42 + radius * Math.sin(angle)).toFixed(1);
+  return `${index ? 'L' : 'M'}${x} ${y}`;
+}).join('');
+
+/** Feuille écrite. `sealed` en fait un diplôme. */
+export function Sheet({ sealed = false, ...props }: DeskObjectProps & { sealed?: boolean }) {
+  return (
+    <Placed {...props} shadow={<Path d="M-62 -84H62V84H-62Z" fill={c.shadow} />}>
+      <Path d="M-62 -84H62V84H-62Z" fill={c.white} />
+      <Path d="M-53 -75H53V75H-53Z" fill="none" stroke={c.lavender} strokeWidth={3} />
+      <Path d="M-30 -52H30" stroke={c.violetDeep} strokeWidth={8} strokeLinecap="round" />
+      <Path
+        d="M-38 -26H38M-30 -10H30M-36 6H36"
+        stroke={c.lilac}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      {sealed ? (
+        <>
+          <Path d="M12 48L6 78L20 70L34 78L28 48Z" fill={c.violet} />
+          <Path d={`${SEAL}Z`} fill={c.mango} />
+          <Circle cx={20} cy={42} r={10} fill="none" stroke={c.white} strokeWidth={3} />
+        </>
+      ) : null}
+    </Placed>
+  );
+}
+
+const weave = (radius: number, count: number): string =>
+  Array.from({ length: count }, (_, index) => {
+    const start = (index * 2 * Math.PI) / count;
+    const end = start + (Math.PI / count) * 0.9;
+    const point = (angle: number, reach: number) =>
+      `${(Math.cos(angle) * reach).toFixed(1)} ${(Math.sin(angle) * reach).toFixed(1)}`;
+    return `M${point(start, radius - 6)}L${point(end, radius + 6)}`;
+  }).join('');
+
+const WEAVES = [
+  { d: weave(91, 36), color: c.violetDeep },
+  { d: weave(63, 24), color: c.violet },
+  { d: weave(35, 14), color: c.violetDeep },
+];
+
+const BASKET_RINGS = [
+  { radius: 104, color: c.woodDark },
+  { radius: 98, color: c.mango },
+  { radius: 84, color: c.straw },
+  { radius: 70, color: c.mango },
+  { radius: 56, color: c.straw },
+  { radius: 42, color: c.mango },
+];
+
+/** Van tressé, pour les référents spirituels. Sans symbole religieux. */
+export function Basket(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={104} fill={c.shadow} />}>
+      {BASKET_RINGS.map(({ radius, color }) => (
+        <Circle key={radius} r={radius} fill={color} />
+      ))}
+      {WEAVES.map(({ d, color }) => (
+        <Path key={d} d={d} stroke={color} strokeWidth={4.5} strokeLinecap="round" />
+      ))}
+    </Placed>
+  );
+}
+
+export function Calabash(props: DeskObjectProps) {
+  return (
+    <Placed {...props} shadow={<Circle r={48} fill={c.shadow} />}>
+      <Circle r={48} fill={c.wood} />
+      {Array.from({ length: 16 }, (_, index) => (
+        <Path
+          key={index}
+          d="M0 -44L5 -38L0 -32L-5 -38Z"
+          fill={c.straw}
+          transform={`rotate(${index * 22.5})`}
+        />
+      ))}
+      <Circle r={31} fill={c.woodDark} />
+      <Circle r={27} fill={c.lilac} />
+      <Path
+        d="M-16 -8A18 18 0 0 1 -2 -18M8 14A16 16 0 0 0 15 6"
+        fill="none"
+        stroke={c.white}
+        strokeWidth={4}
+        strokeLinecap="round"
+      />
     </Placed>
   );
 }

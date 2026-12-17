@@ -1,5 +1,17 @@
 import Svg from 'react-native-svg';
-import { ClosedNotebook, Cup, Glasses, Key, Notebook, Pen, Phone, Sprig } from './objects';
+import {
+  Basket,
+  Calabash,
+  ClosedNotebook,
+  Cup,
+  Glasses,
+  Key,
+  Notebook,
+  Pen,
+  Phone,
+  Sheet,
+  Sprig,
+} from './objects';
 
 const scenes = {
   /** Le carnet ouvert : une journée qui commence. */
@@ -37,6 +49,33 @@ const scenes = {
       <ClosedNotebook x={206} y={138} scale={1} rotate={-8} />
       <Key x={336} y={196} scale={0.95} rotate={-34} />
       <Cup x={366} y={62} scale={0.75} rotate={20} />
+    </>
+  ),
+  /** Une fiche à remplir. */
+  form: (
+    <>
+      <Cup x={70} y={110} scale={0.85} rotate={150} />
+      <Sheet x={206} y={150} scale={1.1} rotate={-5} />
+      <Pen x={310} y={130} scale={1} rotate={26} />
+      <Sprig x={388} y={200} scale={0.8} rotate={22} />
+    </>
+  ),
+  /** Des diplômes prêts à être lus. */
+  diplomas: (
+    <>
+      <Sprig x={34} y={140} scale={0.8} rotate={-20} />
+      <Sheet x={150} y={122} scale={0.92} rotate={-10} sealed />
+      <Sheet x={250} y={128} scale={0.92} rotate={7} sealed />
+      <Pen x={352} y={120} scale={0.9} rotate={24} />
+    </>
+  ),
+  /** Le van et la calebasse : l'engagement d'un référent. */
+  basket: (
+    <>
+      <Sprig x={48} y={150} scale={0.85} rotate={-20} />
+      <Basket x={206} y={136} scale={0.98} />
+      <Calabash x={206} y={136} scale={0.86} />
+      <Cup x={366} y={140} scale={0.85} rotate={20} />
     </>
   ),
 } as const;
