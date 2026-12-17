@@ -49,6 +49,17 @@ function balance(data:Payload|undefined):Wallet|null{
     {available,pending,requested,withdrawn,total,currency:data.currency}:null;
 }
 export type Notices={items:{id:number;label:string;read:boolean;time:number}[];page:number;more:boolean};
+export type Resource={id:number;title:string;description:string;kind:string;published:boolean;active:boolean;stamp:string};
+export type Library={rows:Resource[]};
+export type ResourceDraft={id?:number;title:string;description:string;kind:string;video?:string;file?:Upload};
+const formatsForResource=new Map([['DOCUMENT','FILE'],['PODCAST','AUDIO'],['VIDEO','VIDEO'],['AUDIO','AUDIO'],['IMAGE','IMAGE']]);
+function resource(data:Payload,user:number):Resource|null{
+  const {id,title,description,content_type:kind,is_published:published,is_active:active,updated_at:stamp}=data;
+  if(data.created_by!==user||typeof id!=='number'||!Number.isSafeInteger(id)||id<1||
+    typeof title!=='string'||typeof description!=='string'||typeof kind!=='string'||!formatsForResource.has(kind)||
+    typeof published!=='boolean'||typeof active!=='boolean'||typeof stamp!=='string'||instant(stamp)===null)return null;
+  return {id,title,description,kind,published,active,stamp};
+}
 export type Link={id:number;user:number;pending:boolean;label:string};
 export type Links={rows:Link[];page:number;more:boolean};
 export type AgendaKind='slots'|'consultations';
@@ -123,7 +134,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|notifications|pro\/transactions)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|contents|notifications|pro\/transactions)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -309,6 +320,59 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         items.push({id:row.id,time,read:row.is_read,label:labels.get(row.notification_type)??'Notification Amani'});
       }
       return {items,page,more:!!data.next};
+    },
+    async library(access:string,user:number,s:AbortSignal):Promise<Library>{
+      const own=new Map<number,Resource>();
+      for(let page=1;page<=100;page++){
+        const {status,data}=await request('/api/contents/?page='+page,s,undefined,access);
+        if(status===401||status===403)throw Error('denied');
+        if(status!==200||!Array.isArray(data.results))throw Error('unavailable');
+        for(const item of data.results){
+          if(item?.created_by!==user)continue;
+          const parsed=resource(item,user);
+          if(!parsed)throw Error('unavailable');
+          own.set(parsed.id,parsed);
+        }
+        if(!data.next)return {rows:[...own.values()]};
+      }
+      throw Error('unavailable');
+    },
+    async draft(access:string,user:number,input:ResourceDraft,s:AbortSignal,base?:Resource){
+      const title=input.title.trim(),description=input.description.trim(),kind=input.kind;
+      if(!title||title.length>255||!formatsForResource.has(kind))throw Error('draft-invalid');
+      const path='/api/contents/';
+      let reply:Reply;
+      if(input.id!==undefined){
+        if(!base||base.id!==input.id||base.published||base.kind!==kind)throw Error('draft-invalid');
+        const detail=await request(path+base.id+'/',s,undefined,access);
+        const current=resource(detail.data,user);
+        if(detail.status!==200||!current||current.id!==base.id||current.published||current.stamp!==base.stamp)
+          throw Error('draft-conflict');
+        reply=await request(path+base.id+'/',s,{title,description,is_published:false},access,'PATCH')
+          .catch(()=>{throw Error('draft-check');});
+      }else{
+        const fields={title,description,content_type:kind,is_published:false};
+        let body:FormData|Payload;
+        if(input.file){
+          if(input.video||input.file.kind!==formatsForResource.get(kind)||!input.file.part.uri.startsWith('content://'))
+            throw Error('draft-invalid');
+          const form=new FormData();
+          for(const [key,value] of Object.entries(fields))form.append(key,String(value));
+          form.append('file',input.file.part as unknown as Blob);
+          body=form;
+        }else{
+          let url:URL;
+          try{url=new URL(input.video??'');}catch{throw Error('draft-invalid');}
+          if(kind!=='VIDEO'||url.protocol!=='https:'||url.username||url.password)throw Error('draft-invalid');
+          body={...fields,url:url.href};
+        }
+        reply=await request(path,s,body,access).catch(()=>{throw Error('draft-check');});
+      }
+      if(reply.status===400)throw Error('draft-invalid');
+      const saved=resource(reply.data,user);
+      if(reply.status!==(base?200:201)||!saved||saved.published||saved.title!==title||saved.kind!==kind||
+        (base&&base.id!==saved.id))throw Error('draft-check');
+      return saved;
     },
     async links(access:string,owner:number,page:number,s:AbortSignal){
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');

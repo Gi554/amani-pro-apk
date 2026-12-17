@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProSession} from '../src/services/proSession.ts';
+import {createProApi} from '../src/api/proApi.ts';
+const base={bio:'Une présentation fictive suffisamment longue.',specialty:'Démo',country:'Bénin',languages:['fr'],years_of_experience:2};
+const profile={...base,id:8,user_id:2,role:'PROFESSIONAL',certifications:[],certification_status:'APPROVED'};
+async function setup(initial,...steps){
+  steps.unshift([200,initial]);
+  let stored=JSON.stringify({profileId:8,userId:2,role:initial.role,access:'test',refresh:'renew'});
+  const calls=[];
+  const api=createProApi(async(url,options)=>{
+    calls.push({path:url,...options});
+    const [status,data]=await steps.shift();
+    return Response.json(data,{status});
+  });
+  const session=createProSession(api,{read:async()=>stored,write:async s=>{stored=s;},clear:async()=>{stored=null;}},
+    async()=>true,()=>true);
+  await session.restore();
+  await session.unlock();
+  return {session,calls,stored:()=>stored};
+}
+
+
+
+
+const item={id:1,title:'Test',description:'Demo',content_type:'VIDEO',is_published:false,is_active:true,
+  created_by:2,updated_at:'2026-12-12T02:00:00Z'};
+const draft={title:'Test',description:'Demo',kind:'VIDEO',video:'https://example.invalid/demo'};
+test('author filter on every page and explicit unpublished request',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,{results:[{...item,created_by:9}],next:'https://untrusted.invalid'}],
+    [200,[item]],[200,profile],[201,{...item,id:2}]);
+  await session.openLibrary();
+  assert.equal(session.snapshot().library.rows.length,1);
+  assert.match(calls.at(-1).path,/contents\/\?page=2/);
+  await session.saveDraft(draft);
+  assert.equal(JSON.parse(calls.at(-1).body).is_published,false);
+  assert.equal(session.snapshot().library.rows.length,2);
+});
+test('cannot patch a published or reassigned document',async()=>{
+  for(const change of [{created_by:9},{is_published:true}]){
+    const {session,calls}=await setup(profile,[200,profile],[200,[item]],[200,profile],[200,{...item,...change}]);
+    await session.openLibrary();
+    await assert.rejects(session.saveDraft({...draft,id:1}),/draft-conflict/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+test('multipart draft has explicit visibility and no replay after a timeout',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,[]],[200,profile],[503,{}]);
+  await session.openLibrary();
+  await assert.rejects(session.saveDraft({...draft,video:undefined,file:{kind:'VIDEO',part:{type:'video/mp4',uri:'content://picker/demo',name:'piece.mp4'}}}),/draft-check/);
+  assert.equal(calls.at(-1).body.get('is_published'),'false');
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});
