@@ -19,21 +19,23 @@ function saved(row:Resource){
   return row.linkHost?<Text>Vidéo externe · {row.linkHost}</Text>:
     media(row.kind,row.id+'-'+row.stamp,s=>session.resourceFile(row.id,downloadMedia,s));
 }
-type Props={archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
+export type ResourceForm={title:string;description:string;podcast:boolean;video:string};
+type Props={initial?:ResourceForm;archive:(id:number)=>void;unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:(form:ResourceForm)=>void;remove:()=>void;
   save:(input:ResourceDraft)=>Promise<boolean>};
-export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove,save}:Props){
-  const [title,setTitle]=useState('');
-  const [description,setDescription]=useState('');
-  const [video,setVideo]=useState('');
+export function ResourcePanel({initial,archive,unpublish,data,file,busy,load,pick,remove,save}:Props){
+  const [title,setTitle]=useState(initial?.title??'');
+  const [description,setDescription]=useState(initial?.description??'');
+  const [video,setVideo]=useState(initial?.video??'');
   const [editing,edit]=useState<Resource>();
   const [selected,select]=useState<number>();
   const [preview,check]=useState(false);
-  const [podcast,toggle]=useState(false);
+  const [podcast,toggle]=useState(initial?.podcast??false);
   const [problem,warn]=useState('');
   const recorder=useVoiceRecorder();
   const voice=recorder?.state.phase==='ready';
   const recording=recorder?.state.phase==='recording';
-  const upload=file?describeAttachment(file):undefined;
+  let upload:ReturnType<typeof describeAttachment>|undefined;
+  try{if(file)upload=describeAttachment(file);}catch{/* Android may have withdrawn URI access. */}
   const type=voice?'AUDIO':upload?.kind;
   const kind=editing?.kind??(type==='AUDIO'&&podcast?'PODCAST':type==='FILE'?'DOCUMENT':type??'VIDEO');
   const button=(label:string,action:()=>void)=><Button title={label} onPress={action} color="#174D43" disabled={busy}/>;
@@ -42,6 +44,7 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
     select(undefined);toggle(false);setVideo('');check(false);warn('');remove();void recorder?.cancel();
   }
   function submit(){
+    if(file&&!upload){check(false);warn('Choisissez de nouveau le fichier.');return;}
     const draft={title,description,kind};
     const send=async(input:ResourceDraft)=>{const ok=await save(input);if(ok)reset();return ok;};
     if(editing)void send({...draft,id:editing.id});
@@ -84,8 +87,8 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
         {button('Corriger',()=>check(false))}
       </>:<>
         {!editing&&<>
-          {!recording&&!voice&&button(file?'Remplacer le fichier':'Choisir un fichier',pick)}
-          {file&&<><Text>{file.name} · {Math.ceil(file.size/1024)} Ko</Text>{button('Retirer le fichier',remove)}</>}
+          {!recording&&!voice&&button(file?'Remplacer le fichier':'Choisir un fichier',()=>pick({title,description,podcast,video}))}
+          {file&&<><Text>{upload?file.name+' · '+Math.ceil(file.size/1024)+' Ko':'Fichier inaccessible. Choisissez-le de nouveau.'}</Text>{button('Retirer le fichier',remove)}</>}
           {!file&&!voice&&!recording&&<>
             <TextInput value={video} onChangeText={setVideo} accessibilityLabel="Lien vidéo HTTPS" placeholder="Ou lien vidéo HTTPS"/>
             {recorder&&button('Enregistrer un audio',()=>void recorder.start())}
@@ -101,6 +104,7 @@ export function ResourcePanel({archive,unpublish,data,file,busy,load,pick,remove
         <TextInput accessibilityLabel="Titre de la ressource" placeholder="Titre" value={title} onChangeText={setTitle} maxLength={255}/>
         <TextInput accessibilityLabel="Description" placeholder="Description" value={description} onChangeText={setDescription} multiline/>
         {button('Prévisualiser',()=>{
+          if(file&&!upload){warn('Choisissez de nouveau le fichier.');return;}
           if(!title.trim()||recording||(!editing&&!file&&!voice&&!video.trim())){warn('Ajoutez un titre et un contenu.');return;}
           if(!editing&&!voice&&!file&&!videoHost(video)){warn('Vérifiez le lien vidéo HTTPS.');return;}
           select(undefined);warn('');check(true);
