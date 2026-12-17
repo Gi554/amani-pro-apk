@@ -6,7 +6,7 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; chat?:Chat; inbox?:Inbox; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; presentation?:Presentation; live?:boolean; chat?:Chat; inbox?:Inbox; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -101,7 +101,9 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   let clearing:Promise<void>|undefined;
   let saving=false;
   const listeners=new Set<()=>void>();
+  let stopChat:(()=>void)|undefined;
   function update(next:State){
+    if(next.step!=='verified'||!next.chat)stopChat?.();
     state=next;
     for(const notify of listeners)notify();
   }
@@ -422,6 +424,74 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
+  function watchChat(id:string){
+    if(state.step!=='verified'||!state.approved||state.chat?.thread.id!==id)return ()=>{};
+    const {identity,chat}=state;
+    const ctrl=new AbortController();
+    const s=ctrl.signal;
+    let connection:ReturnType<typeof api.listen>|undefined;
+    let retry:ReturnType<typeof setTimeout>|undefined;
+    let delay=1500;
+    let reading=false;
+    let queued=false;
+    function stop(){
+      ctrl.abort();
+      clearTimeout(retry);
+      connection?.close();
+      if(stopChat===stop)stopChat=undefined;
+    }
+    stopChat?.();
+    stopChat=stop;
+    function active(){
+      return !s.aborted&&foreground()&&state.step==='verified'&&state.approved&&state.chat?.thread.id===id;
+    }
+    function offline(){
+      if(!active()||retry)return;
+      if(state.step==='verified')update({...state,live:false});
+      connection?.close();
+      retry=setTimeout(()=>{retry=undefined;void connect();},delay);
+      delay=Math.min(30000,delay*2);
+    }
+    async function refresh(access:string){
+      if(!active())return;
+      if(reading){queued=true;return;}
+      reading=true;
+      try{
+        let label='';
+        for(let page=1;page<=100;page++){
+          const links=await api.links(access,identity.profileId,page,s);
+          if(!active())return;
+          const link=links.rows.find(item=>item.user===chat.thread.peer&&!item.pending);
+          if(link){label=link.label;break;}
+          if(!links.more)break;
+        }
+        if(!label)throw Error('chat-access');
+        const next=await api.chat(access,identity.userId,chat.thread,label,s);
+        if(active()&&state.step==='verified'&&!retry){
+          delay=1500;
+          update({...state,chat:next,live:true});
+        }
+      }catch(error){
+        if(!active())return;
+        if(error instanceof Error&&['denied','chat-access'].includes(error.message))lock();
+        else offline();
+      }finally{
+        reading=false;
+        if(queued&&!retry&&active()){queued=false;void refresh(access);}
+      }
+    }
+    async function connect(){
+      try{
+        const saved=JSON.parse((await serial(vault.read))??'null');
+        if(!active())return;
+        if(!token(saved?.access)||saved.userId!==identity.userId||saved.profileId!==identity.profileId||
+          saved.role!==identity.role){lock();return;}
+        connection=api.listen(saved.access,id,()=>void refresh(saved.access),offline);
+      }catch{offline();}
+    }
+    void connect();
+    return stop;
+  }
   function openInbox(page=1){
     return work(async(access,previous,s)=>({inbox:await api.inbox(access,previous.identity.userId,page,s)}));
   }
@@ -520,6 +590,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {watchChat,openInbox,openChat,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

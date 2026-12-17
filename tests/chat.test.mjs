@@ -65,3 +65,36 @@ test('no resubmission after ambiguous response',async()=>{
   await assert.rejects(session.openChat(id,'Test'),/chat-check/);
   assert.equal(calls.filter(c=>c.method==='POST').length,1);
 });
+
+test('live events reload verified history and close on lock without leaking the token',async t=>{
+  let socket;
+  const old=globalThis.WebSocket;
+  globalThis.WebSocket=class{
+    constructor(url,protocols,options){Object.assign(this,{url,options});socket=this;}
+    close(){this.closed=true;}
+  };
+  t.after(()=>{globalThis.WebSocket=old;});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const {session,calls}=await setup(profile,[200,profile],[200,[thread]],[200,profile],[200,links],[200,thread],
+    [200,[message]],[200,links],[200,thread],[200,[{...message,content:'Reçu'}]]);
+  await session.openInbox();
+  await session.openChat(id);
+  const stop=session.watchChat(id);
+  t.after(stop);
+  await tick();
+  assert.ok(socket.url.endsWith('/ws/chat/'+id+'/'));
+  assert.doesNotMatch(socket.url,/\?/);
+  assert.equal(socket.options.headers.Authorization,'Bearer test');
+  socket.onmessage({data:'bad'});
+  socket.onmessage({data:JSON.stringify({type:'message.created',message:{content:'ignored'}})});
+  await tick();
+  assert.equal(session.snapshot().live,true);
+  assert.equal(session.snapshot().chat.messages[0].body,'Reçu');
+  const count=calls.length;
+  session.lock();
+  assert.ok(socket.closed);
+  socket.onopen();
+  await tick();
+  assert.equal(calls.length,count);
+  stop();
+});

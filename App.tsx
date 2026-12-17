@@ -246,7 +246,7 @@ export default function App(){
         {button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
         {section==='home'&&<>
         {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
-        {state.approved&&<ChatPanel inbox={state.inbox} chat={state.chat} busy={busy}
+        {state.approved&&<ChatPanel live={!!state.live} watch={session.watchChat} inbox={state.inbox} chat={state.chat} busy={busy}
           open={page=>void perform(()=>session.openInbox(page))}
           read={(id,text,done)=>void perform(async()=>{await session.openChat(id,text);done?.();})}/>}
         {state.approved&&<LinksPanel links={state.links} busy={busy}

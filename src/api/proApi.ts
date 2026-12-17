@@ -107,6 +107,29 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    listen(access:string,id:string,refresh:()=>void,offline:()=>void){
+      if(!uuid(id))throw Error('chat-access');
+      const NativeSocket=WebSocket as unknown as new(url:string,protocols:string[],
+        options:{headers:Record<string,string>})=>WebSocket;
+      const socket=new NativeSocket(origin.replace('https:','wss:')+'/ws/chat/'+id+'/',[],
+        {headers:{Authorization:'Bearer '+access}});
+      let closed=false;
+      const close=()=>{
+        if(closed)return;
+        closed=true;
+        socket.close();
+      };
+      socket.onopen=()=>{if(!closed)refresh();};
+      socket.onmessage=event=>{
+        if(closed||typeof event.data!=='string')return;
+        try{
+          const message=JSON.parse(event.data);
+          if(message?.type==='message.created')refresh();
+        }catch{ /* Ignore malformed notifications. */ }
+      };
+      socket.onerror=socket.onclose=()=>{if(!closed){close();offline();}};
+      return {close};
+    },
     async inbox(access:string,user:number,page:number,s:AbortSignal):Promise<Inbox>{
       if(!Number.isSafeInteger(page)||page<=0)throw Error('unavailable');
       const reply=await request('/api/messaging/conversations/?page='+page,s,undefined,access);
