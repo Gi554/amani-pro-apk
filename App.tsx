@@ -26,7 +26,7 @@ import {payoutTestEnabled} from './src/api/proApi';
 import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
 import {FinancePage} from './src/screens/finance/FinancePage';
 import {ClaimForm} from './src/navigation/ClaimForm';
-import {PricingPanel} from './src/navigation/PricingPanel';
+import {PricingScreen,toPricingError,type Pricing} from './src/screens/pricing';
 import {ProfileScreen,toProfileError,type Profile} from './src/screens/profile';
 import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
@@ -149,12 +149,14 @@ export default function App(){
     setReasonCode('');setNotice('');confirmReceipt(false);
     show(next);
   }
+  const [savingPrice,holdPrice]=useState<{owner:string;pricing:Pricing}>();
+  const pricingPage=state.step==='verified'&&state.approved&&section==='home'&&tab==='space'&&panel==='pricing'&&!!state.pricing;
   const [savingProfile,holdProfile]=useState<{owner:string;profile:Profile}>();
   const profilePage=state.step==='verified'&&!!state.presentation&&
     (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -165,7 +167,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,profilePage,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
+  },[state,section,profilePage,pricingPage,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   const pendingResource=useRef<{owner:string;form:ResourceForm;resume:boolean} | undefined>(undefined);
@@ -201,6 +203,7 @@ export default function App(){
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'||!state.approved){
+      holdPrice(undefined);
       if(state.step!=='verified')holdProfile(undefined);
       setRoom(undefined);offerCall(undefined);failCall(undefined);setDrafts({});draftGroup({});
       setRestored(undefined);
@@ -707,7 +710,16 @@ export default function App(){
           void perform(()=>session.savePresentation({...base,languages:[...base.languages]},
             {...next,languages:[...next.languages]})).finally(()=>holdProfile(undefined));
         }}/>}
-    {workspace&&visible&&!profilePage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {visible&&pricingPage&&state.step==='verified'&&state.pricing&&!room&&
+      <PricingScreen role={state.identity.role} busy={busy} error={reasonCode?toPricingError(reasonCode):undefined}
+        pricing={savingPrice?.owner===owner?savingPrice.pricing:state.pricing}
+        onBack={()=>select('space')} onReload={()=>{if(!busy)void perform(session.refresh);}}
+        onSave={(base,change)=>{
+          if(busy||session.snapshot()!==state||!state.pricing)return;
+          holdPrice({owner,pricing:state.pricing});
+          void perform(()=>session.savePrice(base,change)).finally(()=>holdPrice(undefined));
+        }}/>}
+    {workspace&&visible&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -753,10 +765,7 @@ export default function App(){
             await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
             return saved;
           }}/>}
-        {panel==='pricing'&&section==='home'&&state.approved&&(state.pricing?
-          <PricingPanel key={JSON.stringify(state.pricing)} data={state.pricing} volunteer={state.identity.role==='VOLUNTEER'}
-            busy={busy} submit={input=>{if(session.snapshot()===state)void perform(()=>session.savePrice(state.pricing!,input),'Conditions enregistrées.');}}/>:
-          button('Recharger les tarifs',()=>void perform(session.refresh)))}
+        {panel==='pricing'&&button('Recharger les tarifs',()=>void perform(session.refresh))}
 
       </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
