@@ -1,15 +1,18 @@
 import { View } from 'react-native';
-import { Button, ProText } from '../../components';
 import { spacing } from '../../theme';
-import type { AgendaPage } from './agendaRules';
+import { Button } from '../actions/Button';
+import { ProText } from '../text/ProText';
 
 export interface PageLinksProps {
-  agenda: Pick<AgendaPage, 'page' | 'next'>;
+  page: number;
+  /** Le serveur annonce une autre page. */
+  next: boolean;
   busy: boolean;
   onOpenPage: (page: number) => void;
 }
 
-export function PageLinks({ agenda: { page, next }, busy, onOpenPage }: PageLinksProps) {
+/** N'apparaît que s'il y a plusieurs pages. */
+export function PageLinks({ page, next, busy, onOpenPage }: PageLinksProps) {
   if (page === 1 && !next) return null;
   return (
     <View style={{ gap: spacing.xs }}>

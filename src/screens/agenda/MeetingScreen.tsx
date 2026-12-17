@@ -4,10 +4,13 @@ import {
   Button,
   ConfirmPanel,
   DeskPage,
+  Loading,
   Monogram,
   Notice,
+  PageLinks,
   PlainPage,
   ProText,
+  useBack,
 } from '../../components';
 import { radii, spacing, useTheme } from '../../theme';
 import {
@@ -34,9 +37,6 @@ import {
   type Role,
 } from './agendaRules';
 import { DayList } from './DayList';
-import { Loading } from './Loading';
-import { PageLinks } from './PageLinks';
-import { useBack } from './useBack';
 
 export interface MeetingScreenProps {
   role: Role;
@@ -279,7 +279,12 @@ function Slots({ options, now, busy, failed, onLoad, onPick }: SlotsProps) {
                 : 'Aucun créneau libre sur cette page.'}
             </ProText>
           )}
-          <PageLinks agenda={options} busy={busy} onOpenPage={onLoad} />
+          <PageLinks
+            page={options.page}
+            next={options.next}
+            busy={busy}
+            onOpenPage={onLoad}
+          />
         </>
       ) : (
         <Button variant="outline" label="Lire mes créneaux" onPress={() => onLoad(1)} />

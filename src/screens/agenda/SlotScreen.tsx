@@ -8,6 +8,7 @@ import {
   PlainPage,
   ProText,
   TextField,
+  useBack,
 } from '../../components';
 import { radii, spacing, useTheme } from '../../theme';
 import { agendaErrorMessage, mustReload, type AgendaError } from './agendaMessages';
@@ -24,7 +25,6 @@ import {
   type SlotDraft,
 } from './agendaRules';
 import { DayPicker } from './DayPicker';
-import { useBack } from './useBack';
 
 export interface SlotScreenProps {
   /** Créneau libre à modifier. Absent : nouveau créneau. */
