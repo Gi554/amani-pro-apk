@@ -70,7 +70,7 @@ export const spacedNumber = (number: string): string => {
 };
 
 /** Pour une liste : assez pour reconnaître le numéro, pas pour le lire par-dessus l'épaule. */
-export const maskedNumber = (number: string): string => `numéro finissant par ${number.slice(-2)}`;
+export const maskedNumber = (number: string): string => number.length >= 2 ? `numéro finissant par ${number.slice(-2)}` : 'numéro indisponible';
 
 export interface Limits {
   available: string;

@@ -1,4 +1,6 @@
+import type {WithdrawalRequest,Withdrawals,Withdrawal} from '../screens/finance/withdrawalRules';
 const origin = 'https://api-test.amanibj.com';
+export const payoutTestEnabled=origin==='https://api-test.amanibj.com';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
@@ -198,7 +200,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|support-groups|contents|notifications|pro\/patients|pro\/transactions)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections|messaging|calls|support-groups|contents|notifications|pro\/payouts|pro\/patients|pro\/transactions)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -409,6 +411,49 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
           claimed:amount(row.amount_claimed),recovered:amount(row.amount_recovered)});
       }
       return {rows,page,partial,more:typeof data.next==='string'&&data.next.length>0};
+    },
+    async withdrawals(access:string,page:number,s:AbortSignal):Promise<Withdrawals>{
+      if(!payoutTestEnabled||!valid(page))throw Error('denied');
+      const reply=await request('/api/pro/payouts/?page='+page,s,undefined,access);
+      validateWrite(reply.status,200);
+      if(!Array.isArray(reply.data.results))throw Error('unavailable');
+      const rows:Withdrawal[]=[];
+      const seen=new Set<number>();
+      let partial=false;
+      for(const row of reply.data.results){
+        const time=instant(row?.created_at),amount=money(row?.amount);
+        if(!valid(row?.id)||seen.has(row.id)||time===null||amount===null||!currency(row.currency)){
+          partial=true;continue;
+        }
+        seen.add(row.id);
+        const digits=typeof row.momo_number==='string'?row.momo_number.replace(/\D/g,'').slice(-2):'';
+        rows.push({id:row.id,time,amount,currency:row.currency,number:digits.length===2?digits:'',
+          network:['MTN','MOOV','CELTIIS'].includes(row.momo_network)?row.momo_network:undefined,
+          status:['REQUESTED','PAID','REJECTED'].includes(row.status)?row.status:'UNKNOWN',
+          reference:row.status==='PAID'&&typeof row.reference==='string'&&/^[a-z0-9_-]{1,64}$/i.test(row.reference)?
+            row.reference:undefined});
+      }
+      return {rows,page,partial,more:typeof reply.data.next==='string'&&!!reply.data.next};
+    },
+    async submitWithdrawal(access:string,input:WithdrawalRequest,base:Wallet,s:AbortSignal){
+      if(!payoutTestEnabled||base.currency!=='XOF'||!/^01\d{8}$/.test(input.number)||
+        !['MTN','MOOV','CELTIIS'].includes(input.network)||!/^([1-9]\d{0,9})$/.test(input.amount)||
+        Number(input.amount)>Number(base.available))throw Error('payout-refused');
+      const check=await request('/api/pro/wallet/',s,undefined,access);
+      validateWrite(check.status,200);
+      const available=money(check.data.available);
+      if(check.data.currency!==base.currency||available===null||Number(available)<Number(input.amount))
+        throw Error('payout-refused');
+      const reply=await request('/api/pro/payouts/',s,{amount:input.amount,momo_number:input.number,
+        momo_network:input.network},access).catch(()=>undefined);
+      if(!reply)return 'unknown' as const;
+      if(reply.status===400)throw Error('payout-refused');
+      if(reply.status===429)throw Error('limited');
+      if([401,403].includes(reply.status))throw Error('denied');
+      const row=reply.data;
+      return reply.status===201&&valid(row.id)&&row.status==='REQUESTED'&&row.currency===base.currency&&
+        Number(money(row.amount))===Number(input.amount)&&row.momo_number===input.number&&row.momo_network===input.network
+        ?'recorded' as const:'unknown' as const;
     },
     async fileClaim(access:string,previous:Earnings,input:Claim,s:AbortSignal){
       const amount=money(input.amount);
