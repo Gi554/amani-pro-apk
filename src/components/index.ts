@@ -22,6 +22,7 @@ export * from './forms/DocumentField';
 export * from './forms/LanguageField';
 export * from './forms/languages';
 export * from './forms/SegmentedControl';
+export * from './forms/SwitchRow';
 export * from './forms/TextField';
 export * from './icons/Icon';
 export type { IconName } from './icons/iconPaths';

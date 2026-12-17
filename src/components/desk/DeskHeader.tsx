@@ -14,6 +14,7 @@ import {
   Cup,
   Envelope,
   Gathering,
+  Memo,
   NameCard,
   Phone,
   Receipt,
@@ -54,6 +55,13 @@ const objects = {
   tray: <Tray x={66} y={66} scale={0.68} rotate={-9} />,
   /** Profil public */
   card: <NameCard x={64} y={64} scale={0.74} rotate={-9} />,
+  /** Notifications */
+  notes: (
+    <>
+      <Memo x={46} y={70} scale={0.78} rotate={-14} light />
+      <Memo x={84} y={58} scale={0.8} rotate={9} />
+    </>
+  ),
   /** Groupes de parole */
   gathering: <Gathering x={62} y={62} scale={0.62} />,
   /** Retraits */

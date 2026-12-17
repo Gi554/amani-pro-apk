@@ -16,6 +16,7 @@ import {
   Glasses,
   Key,
   Magnifier,
+  Memo,
   Notebook,
   Pen,
   Phone,
@@ -237,6 +238,14 @@ const scenes = {
       <Gathering x={206} y={118} scale={0.86} />
       <Bubble x={84} y={84} scale={0.68} rotate={-7} voice />
       <Bubble x={332} y={124} scale={0.7} rotate={6} />
+    </>
+  ),
+  /** Aucun pense-bête à lire. */
+  notes: (
+    <>
+      <Memo x={112} y={104} scale={1.12} rotate={-10} light />
+      <Memo x={212} y={120} scale={1.2} rotate={5} />
+      <Pen x={312} y={112} scale={0.96} rotate={26} />
     </>
   ),
   /** Un montant à vérifier. */
