@@ -53,3 +53,20 @@ test('missing calendar differs from an empty day',async()=>{
   assert.deepEqual(session.snapshot().day.entries,[]);
   assert.equal(session.snapshot().day.pending,null);
 });
+
+test('day opens the selected appointment only after fresh ownership check',async()=>{
+  for(const owner of [8,9]){
+    const row={...meeting,scheduled_for:new Date().toISOString(),connection_detail:{professional_id:8}};
+    const {session,calls}=await setup(profile,[200,profile],[200,[row]],[200,[]],[200,profile],
+      [200,{...row,connection_detail:{professional_id:owner}}]);
+    await session.openDay();
+    if(owner===8){
+      await session.openEntry(row.id);
+      assert.equal(session.snapshot().agenda.entries[0].id,row.id);
+    }else{
+      await assert.rejects(session.openEntry(row.id),/agenda-conflict/);
+      assert.equal(session.snapshot().agenda,undefined);
+    }
+    assert.ok(calls.at(-1).path.endsWith('/consultations/'+row.id+'/'));
+  }
+});

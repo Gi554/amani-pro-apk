@@ -8,7 +8,9 @@ import {ChatPanel} from './src/navigation/ChatPanel';
 import {LinksPanel} from './src/navigation/LinksPanel';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
 import {AlertDeskPanel,alertsEnabled} from './src/navigation/AlertDeskPanel';
-import {DayPanel} from './src/navigation/DayPanel';
+import {DayScreen,toDayError} from './src/screens/day';
+import type {WorkspaceTab} from './src/components';
+import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
@@ -87,6 +89,8 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
+  const [tab,setTab]=useState<WorkspaceTab>('day');
+  const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
   const [room,setRoom]=useState<Room>();
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -98,13 +102,18 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='home'||section==='documents')return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
-      if(!busy)navigate(section==='profile'?'application':'home');
+      if(!busy){
+        if(section==='home')select('day');
+        else if(section==='profile')navigate('application');
+        else if(state.approved){navigate('home');select('day');}
+        else return false;
+      }
       return true;
     });
     return ()=>back.remove();
-  },[state.step,section,busy]);
+  },[state,section,busy,room,tab]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const picker=useRef(0);
   async function attach(thread:string){
@@ -123,7 +132,7 @@ export default function App(){
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'&&state.step!=='locked'){
-      show('home');confirmReceipt(false);setAttachment(undefined);
+      show('home');setDrafts({});setTab('day');confirmReceipt(false);setAttachment(undefined);
       picker.current++;
       setDraft(undefined);
     }
@@ -166,7 +175,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        setRoom(undefined);
+        setTab('day');setDrafts({});setRoom(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -181,7 +190,7 @@ export default function App(){
     picker.current++;
     setDraft(undefined);
     setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
-    setForgot(false);setRegistering(false);
+    setTab('day');setDrafts({});setForgot(false);setRegistering(false);
     void perform(session.logout,'',errors.storage);
   }
   const button=(title:string,onPress:()=>void)=>
@@ -190,11 +199,20 @@ export default function App(){
   const opened=useRef(false);
   useEffect(()=>{
     if(state.step!=='verified'||!state.approved){opened.current=false;return;}
-    if(!busy&&!opened.current&&visible&&section==='home'){
+    if(!busy&&!opened.current&&visible&&section==='home'&&tab==='day'){
       opened.current=true;
       void perform(session.openDay);
     }
-  },[state,busy,visible,section]);
+  },[state,busy,visible,section,tab]);
+  function select(next:WorkspaceTab,detail?:number|'slots'){
+    if(busy||room)return;
+    opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    if(next==='day')void perform(session.openDay);
+    if(next==='people')void perform(()=>session.openLinks());
+    if(next==='messages')void perform(()=>session.openInbox());
+    if(next==='agenda')void perform(()=>typeof detail==='number'?session.openEntry(detail):
+      session.openAgenda(detail??'consultations'));
+  }
   function auth(){
     if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
     if(state.step==='clear-failed')return <SignOutFailedScreen retrying={busy} onRetry={logout}/>;
@@ -254,28 +272,37 @@ export default function App(){
         documents={state.application.documents} refreshing={busy}
         error={reasonCode?toApplicationError(reasonCode):undefined}
         onRefresh={()=>void perform(session.refresh)} onSignOut={logout}
-        onOpenWorkspace={state.approved?()=>navigate('home'):undefined}
+        onOpenWorkspace={state.approved?()=>{navigate('home');select('day');}:undefined}
         onOpenProfile={state.presentation?()=>navigate('profile'):undefined}
         onOpenDocuments={()=>navigate('documents')}/>
     )}
-    {workspace&&<SafeAreaView style={styles.page}>
+    {workspace&&visible&&state.step==='verified'&&room&&<SafeAreaView style={styles.page}>
     <StatusBar barStyle="dark-content"/>
     {visible&&state.step==='verified'&&room&&<AppointmentRoom room={room} leave={()=>{
       setRoom(undefined);
       void perform(()=>session.openAgenda('consultations'));
     }}/>}
-    {visible&&state.step==='verified'&&!room&&<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    </SafeAreaView>}
+    {workspace&&visible&&state.step==='verified'&&!room&&<Workspace approved={state.approved}
+      current={section==='profile'?'space':tab} role={state.identity.role}
+      waiting={state.day?.pending?{people:state.day.pending}:undefined}
+      onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
+      {section==='home'&&tab==='day'?<DayScreen role={state.identity.role} day={state.day}
+        refreshing={busy} error={reasonCode?toDayError(reasonCode):undefined}
+        onRefresh={()=>select('day')} onOpenEntry={id=>select('agenda',id)}
+        onOpenRequests={()=>select('people')} onOpenSlots={()=>select('agenda','slots')}/>:
+      <SafeAreaView edges={['top','left','right']} style={styles.page}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.brand}>Amani Pro</Text>
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
-        {button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
+        {(section==='profile'||tab==='space')&&button(section==='profile'?'Retour au dossier':'Mon dossier et mes justificatifs',()=>navigate('application'))}
         {section==='home'&&<>
         {alertsEnabled&&state.approved&&<AlertDeskPanel desk={state.alerts} busy={busy}
           refresh={()=>void perform(session.openAlerts)}
           accept={id=>{if(session.snapshot()===state)void perform(()=>session.acknowledgeAlert(id));}}/>}
-        {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
-        {state.approved&&<ChatPanel live={!!state.live} watch={session.watchChat} inbox={state.inbox} chat={state.chat} busy={busy}
+        {tab==='messages'&&<>
+        {state.approved&&<ChatPanel drafts={lastDrafts} set={setDrafts} live={!!state.live} watch={session.watchChat} inbox={state.inbox} chat={state.chat} busy={busy}
           open={page=>void perform(()=>session.openInbox(page))}
           read={(id,text,done)=>void perform(async()=>{await session.openChat(id,text);done?.();})}/>}
         {state.approved&&attachment&&attachment.owner===owner&&state.chat?.thread.id!==attachment.thread&&<>
@@ -291,10 +318,11 @@ export default function App(){
             await perform(async()=>{await session.openChat(state.chat!.thread.id,upload);sent=true;});
             return sent;
           }}/>}
-        {state.approved&&<LinksPanel links={state.links} busy={busy}
+        </>}
+        {tab==='people'&&state.approved&&<LinksPanel links={state.links} busy={busy}
           open={page=>void perform(()=>session.openLinks(page))}
           decide={(id,decision)=>{if(session.snapshot()===state)void perform(()=>session.decideLink(id,decision),'Décision enregistrée.');}}/>}
-        {state.approved&&<AgendaPanel join={id=>void perform(()=>session.prepareRoom(id,(visit,transport)=>{
+        {tab==='agenda'&&state.approved&&<AgendaPanel join={id=>void perform(()=>session.prepareRoom(id,(visit,transport)=>{
           setRoom({...visit,api:createCalls(transport.get,transport.post)});
         }))} agenda={state.agenda} busy={busy}
           choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
@@ -302,17 +330,17 @@ export default function App(){
           save={change=>{if(session.snapshot()===state)void perform(()=>session.changeSlot(change),'Créneau mis à jour.');}}
           open={(kind,page)=>void perform(()=>session.openAgenda(kind,page))}/>}
         </>}
-        {state.presentation&&<ProfileEditor profile={state.presentation}
+        {(tab==='space'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
           professional={state.identity.role==='PROFESSIONAL'} busy={busy}
           submit={(base,next,done)=>void perform(async()=>{
             await session.savePresentation(base,next);
             done();
           },'Présentation enregistrée.')}/>}
-        {button('Se déconnecter',logout)}
+        {tab==='space'&&button('Se déconnecter',logout)}
       </View>
       {!!(notice||busy)&&<Text accessibilityLiveRegion="polite" style={styles.text}>{busy?'Vérification en cours…':notice}</Text>}
-    </ScrollView>}
-  </SafeAreaView>}</ThemeProvider></SafeAreaProvider>;
+    </ScrollView></SafeAreaView>}
+    </Workspace>}</ThemeProvider></SafeAreaProvider>;
 }
 
 const styles=StyleSheet.create({
