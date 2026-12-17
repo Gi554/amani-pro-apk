@@ -20,6 +20,7 @@ export interface ChatMessage {
   id: string;
   mine: boolean;
   audio: boolean;
+  attachment?: 'IMAGE' | 'FILE' | 'VIDEO';
   body: string;
   /** Instant en millisecondes. */
   time: number;

@@ -129,3 +129,42 @@ test('revocation during verification closes the conversation',async()=>{
   assert.equal(session.snapshot().retryChat,undefined);
   assert.equal(calls.filter(c=>c.method==='POST').length,1);
 });
+
+async function received(type,connected=links){
+  const media={...message,type,file:'https://private.invalid/file'};
+  const ctx=await setup(profile,[200,profile],[200,[thread]],[200,links],[200,profile],[200,links],
+    [200,thread],[200,[media]],[200,connected]);
+  await ctx.session.openInbox();
+  await ctx.session.openChat(id);
+  return ctx;
+}
+test('private attachments use the open thread and a fresh access check without storing URLs',async()=>{
+  for(const [kind,mime] of [['IMAGE','image/png'],['FILE','application/pdf'],['FILE','text/plain'],['VIDEO','video/mp4']]){
+    const {session,stored}=await received(kind);
+    const chat=session.snapshot().chat;
+    assert.equal(chat.messages[0].attachment,kind);
+    const factory=()=>async(threadId,messageId)=>{
+      assert.equal(threadId,id);
+      assert.equal(messageId,message.id);
+      return {mime,bytes:new Uint8Array([1,2])};
+    };
+    const result=await session.messageFile(message.id,kind,factory,new AbortController().signal);
+    assert.equal(result.mime,mime);
+    assert.doesNotMatch(stored()+JSON.stringify(session.snapshot()),/private.invalid/);
+  }
+});
+test('revoked access, mismatched content and a lock during download never open a file',async()=>{
+  const signal=new AbortController().signal;
+  const {session}=await received('IMAGE',[]);
+  await assert.rejects(session.messageFile(message.id,'IMAGE',()=>assert.fail(),signal),/chat-access/);
+  for(const lock of [false,true]){
+    const ctx=await received('FILE');
+    const bytes=new Uint8Array([1,2]);
+    const factory=()=>async()=>{
+      if(lock)ctx.session.lock();
+      return {mime:lock?'text/plain':'video/mp4',bytes};
+    };
+    await assert.rejects(ctx.session.messageFile(message.id,'FILE',factory,signal),/denied/);
+    assert.deepEqual([...bytes],[0,0]);
+  }
+});

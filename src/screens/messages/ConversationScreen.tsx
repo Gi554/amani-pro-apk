@@ -51,6 +51,7 @@ export interface ConversationScreenProps {
   onReload: () => void;
   /** Dessine un vocal reçu ou envoyé, avec `VoiceMessage`. */
   renderVoice: (message: ChatMessage) => ReactNode;
+  renderAttachment?: (message: ChatMessage) => ReactNode;
   /** Absent si le micro n'est pas disponible. */
   recorder?: Recorder;
   /** Fichier choisi, pas encore envoyé. */
@@ -75,6 +76,7 @@ export function ConversationScreen({
   onSend,
   onReload,
   renderVoice,
+  renderAttachment,
   recorder,
   file,
   onPickFile,
@@ -181,7 +183,7 @@ export function ConversationScreen({
       >
         {open ? (
           messages.length ? (
-            <Thread messages={messages} renderVoice={renderVoice} />
+            <Thread messages={messages} renderVoice={renderVoice} renderAttachment={renderAttachment} />
           ) : (
             <View style={{ gap: spacing.md }}>
               <DeskPicture scene="bubbles" />
@@ -281,9 +283,10 @@ export function ConversationScreen({
 interface ThreadProps {
   messages: readonly ChatMessage[];
   renderVoice: (message: ChatMessage) => ReactNode;
+  renderAttachment?: (message: ChatMessage) => ReactNode;
 }
 
-function Thread({ messages, renderVoice }: ThreadProps) {
+function Thread({ messages, renderVoice, renderAttachment }: ThreadProps) {
   const now = Date.now();
   return byDay(messages).map(({ day, messages: list }) => (
     <View key={day} style={{ gap: spacing.sm }}>
@@ -298,7 +301,7 @@ function Thread({ messages, renderVoice }: ThreadProps) {
       </ProText>
       {list.map((message) => (
         <MessageBubble key={message.id} mine={message.mine} time={clock(message.time)}>
-          {message.audio ? renderVoice(message) : message.body}
+          {message.audio ? renderVoice(message) : message.attachment && renderAttachment ? renderAttachment(message) : message.body}
         </MessageBubble>
       ))}
     </View>

@@ -1,1 +1,1 @@
-{"platforms":["android"],"android":{"modules":["com.amani.voice.VoiceModule","com.amani.voice.PlaybackModule"]}}
+{"platforms":["android"],"android":{"modules":["com.amani.voice.VoiceModule","com.amani.voice.PlaybackModule","com.amani.voice.AttachmentModule"]}}

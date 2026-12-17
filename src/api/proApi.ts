@@ -7,7 +7,7 @@ export type Reply = {status: number; data: Payload};
 export type Upload={kind:'AUDIO'|'IMAGE'|'VIDEO'|'FILE';part:{uri:string;type:string;name:string}};
 export type Thread={label?:string;id:string;peer:number;unread:number|null};
 export type Inbox={threads:Thread[];page:number;more:boolean};
-export type Chat={label:string;thread:Thread;messages:{id:string;mine:boolean;audio:boolean;body:string;time:number}[]};
+export type Chat={label:string;thread:Thread;messages:{id:string;mine:boolean;audio:boolean;attachment?:'IMAGE'|'FILE'|'VIDEO';body:string;time:number}[]};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 function privateThread(row:Payload,user:number):Thread|null{
   const people=row?.participants;
@@ -284,7 +284,8 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         const time=instant(row?.created_at);
         if(!uuid(row?.id)||time===null||row.conversation!==thread.id||![user,thread.peer].includes(row.sender_id))continue;
         const content=row.type==='TEXT'&&typeof row.content==='string'?row.content:'Contenu multimédia';
-        messages.push({id:row.id,audio:row.type==='AUDIO',mine:row.sender_id===user,body:content,time});
+        const attachment=row.type==='IMAGE'||row.type==='VIDEO'||row.type==='FILE'?row.type:undefined;
+        messages.push({id:row.id,audio:row.type==='AUDIO',...(attachment?{attachment}:{}),mine:row.sender_id===user,body:content,time});
       }
       return {label,thread:fresh,messages:messages.sort((a,b)=>a.time-b.time)};
     },
@@ -382,7 +383,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         }
       };
     },
-    audioFile(access:string,thread:string,message:string,signal:AbortSignal,
+    messageFile(access:string,thread:string,message:string,signal:AbortSignal,
       create:typeof import('../services/attachment').createAttachment){
       return create((path,s)=>request(path,s??signal,undefined,access),origin)(thread,message,signal);
     },
