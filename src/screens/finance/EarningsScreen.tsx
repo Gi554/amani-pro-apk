@@ -31,6 +31,7 @@ export interface EarningsScreenProps {
   refreshing?: boolean;
   error?: FinanceError;
   onOpenPage: (page: number) => void;
+  onClaim?: (operation: Operation) => void;
   onOpenClaims: () => void;
   /** Ouvre la demande de retrait. Absent : aucun retrait n'est proposé. */
   onWithdraw?: () => void;
@@ -45,6 +46,7 @@ export function EarningsScreen({
   error,
   onOpenPage,
   onOpenClaims,
+  onClaim,
   onWithdraw,
   onOpenWithdrawals,
   onBack,
@@ -90,7 +92,7 @@ export function EarningsScreen({
         </>
       ) : null}
       {earnings ? (
-        <Operations earnings={earnings} busy={refreshing} onOpenPage={onOpenPage} />
+        <Operations onClaim={onClaim} earnings={earnings} busy={refreshing} onOpenPage={onOpenPage} />
       ) : error ? (
         <DeskPicture />
       ) : (
@@ -252,9 +254,10 @@ interface OperationsProps {
   earnings: Earnings;
   busy: boolean;
   onOpenPage: (page: number) => void;
+  onClaim?: (operation: Operation) => void;
 }
 
-function Operations({ earnings, busy, onOpenPage }: OperationsProps) {
+function Operations({ earnings, busy, onOpenPage, onClaim }: OperationsProps) {
   const { rows, page, more, partial } = earnings;
   return (
     <View style={{ gap: spacing.md }}>
@@ -267,7 +270,12 @@ function Operations({ earnings, busy, onOpenPage }: OperationsProps) {
       {rows?.length ? (
         <View>
           {rows.map((row) => (
-            <OperationRow key={row.id} row={row} />
+            <View key={row.id}>
+              <OperationRow row={row} />
+              {onClaim ? (
+                <Button label="Signaler un problème" variant="outline" disabled={busy} onPress={() => onClaim(row)} />
+              ) : null}
+            </View>
           ))}
         </View>
       ) : rows && !partial ? (

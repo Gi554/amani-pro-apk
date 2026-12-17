@@ -20,8 +20,9 @@ type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:Agenda
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
 import {GroupsPanel} from './src/navigation/GroupsPanel';
-import {DisputesPanel} from './src/navigation/DisputesPanel';
-import {EarningsPanel} from './src/navigation/EarningsPanel';
+import {EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
+import {FinancePage} from './src/screens/finance/FinancePage';
+import {ClaimForm} from './src/navigation/ClaimForm';
 import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
@@ -117,6 +118,7 @@ export default function App(){
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
+  const [finance,setFinance]=useState<'earnings'|'claims'|Operation>();
   const [room,setRoom]=useState<Room>();
   const [offer,offerCall]=useState<Invitation>();
   const [answering,answer]=useState<'accept'|'reject'>();
@@ -128,7 +130,7 @@ export default function App(){
   const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);}
+    if(state.step!=='verified'||!state.approved){edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -140,7 +142,7 @@ export default function App(){
   }
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread)))return;
+    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select('day');
@@ -151,7 +153,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,editor,person,thread]);
+  },[state,section,busy,room,tab,editor,person,thread,finance]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   async function pickResource(){
@@ -223,7 +225,7 @@ export default function App(){
       setVisible(active);
       if(!active){
         sequence.current++;
-        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);
+        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -272,7 +274,7 @@ export default function App(){
     if(!offer||!listening||responding.current)return;
     responding.current=true;answer(choice);failCall(undefined);
     void session.answerIncoming(offer,choice,(visit,transport)=>{
-      edit(undefined);focusPerson(undefined);enter(undefined);setDone(undefined);
+      edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDone(undefined);
       navigate('home');setKind('consultations');setTab('agenda');
       setRoom({...visit,accepted:visit.callId,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
     }).then(()=>offerCall(undefined)).catch(()=>{
@@ -287,7 +289,7 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -348,7 +350,7 @@ export default function App(){
   }
   function openPeople(page:number){
     if(busy)return;
-    focusPerson(undefined);decided(undefined);enter(undefined);
+    focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);
     void perform(()=>session.openLinks(page));
   }
   function visit(id:number){
@@ -396,6 +398,30 @@ export default function App(){
       onJoin={()=>void perform(()=>session.prepareRoom(meeting.id,(visit,transport)=>{
         edit(undefined);setRoom({...visit,label:meeting.label,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
       }))}/>;
+  }
+  function showFinance(screen:'earnings'|'claims',page=1){
+    if(busy)return;
+    setFinance(screen);
+    void perform(()=>screen==='claims'?session.openDisputes(page):session.openEarnings(page));
+  }
+  function financeDetail(){
+    if(!finance||state.step!=='verified'||!state.approved)return null;
+    const back=()=>{if(!busy){setFinance(undefined);setNotice('');setReasonCode('');}};
+    const props={onBack:back,refreshing:busy,error:reasonCode?toFinanceError(reasonCode):undefined};
+    if(finance==='claims')return <ClaimsScreen {...props} claims={state.disputes}
+      onOpenPage={page=>showFinance('claims',page)}/>;
+    if(finance==='earnings')return <EarningsScreen {...props} earnings={state.earnings}
+      onOpenClaims={()=>showFinance('claims')} onOpenPage={page=>showFinance('earnings',page)}
+      onClaim={row=>{if(!busy&&session.snapshot()===state)setFinance(row);}}/>;
+    const cancel=()=>{if(!busy)setFinance('earnings');};
+    return <FinancePage title="Nouvelle réclamation" heading="Mes revenus" object="notebook"
+      summary={finance.purpose+' · '+finance.gross+' '+finance.currency} refreshing={false} onRefresh={()=>{}} onBack={cancel}>
+      <ClaimForm operation={finance.id} currency={finance.currency} busy={busy} back={cancel}
+        submit={input=>{
+          if(busy||session.snapshot()!==state||input.operation!==finance.id)return;
+          void perform(()=>session.fileClaim(input)).finally(()=>setFinance(undefined));
+        }}/>
+    </FinancePage>;
   }
   function auth(){
     if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
@@ -476,7 +502,8 @@ export default function App(){
     {workspace&&visible&&!room&&editor&&agendaDetail()}
     {workspace&&visible&&!room&&person&&peopleDetail()}
     {workspace&&visible&&!room&&thread&&conversation()}
-    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&<Workspace approved={state.approved}
+    {workspace&&visible&&!room&&finance&&financeDetail()}
+    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -534,11 +561,11 @@ export default function App(){
             await perform(async()=>{await session.saveDraft(input);saved=true;},'Brouillon enregistré.');
             return saved;
           }}/>}
-        {tab==='space'&&section==='home'&&state.approved&&<DisputesPanel data={state.disputes} busy={busy}
-          open={page=>void perform(()=>session.openDisputes(page))}/>}
-        {tab==='space'&&section==='home'&&state.approved&&<EarningsPanel data={state.earnings} busy={busy}
-          receipt={state.claimReceipt} submit={input=>{if(session.snapshot()===state&&!busy)void perform(()=>session.fileClaim(input));}}
-          open={page=>void perform(()=>session.openEarnings(page))}/>}
+        {tab==='space'&&section==='home'&&state.approved&&<>
+          {!!state.claimReceipt&&<Text accessibilityRole="alert">Réclamation enregistrée · {state.claimReceipt}</Text>}
+          {button('Mes revenus',()=>showFinance('earnings'))}
+          {button('Mes réclamations',()=>showFinance('claims'))}
+        </>}
         {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
           <PricingPanel key={JSON.stringify(state.pricing)} data={state.pricing} volunteer={state.identity.role==='VOLUNTEER'}
             busy={busy} submit={input=>{if(session.snapshot()===state)void perform(()=>session.savePrice(state.pricing!,input),'Conditions enregistrées.');}}/>:
