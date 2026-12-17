@@ -40,3 +40,20 @@ P0 regroupe les fondations. P1 couvre les parcours de la première version et le
 ## Organisation
 
 Lire les [règles de contribution](AGENTS.md) et la [recette croisée](docs/RECETTE.md). Codex prend en charge l’intégration, les services et les tests. Claude prend en charge les écrans, les composants et l’accessibilité. Les tickets décrivent les travaux prévus et ne constituent pas une liste de fonctionnalités déjà disponibles.
+
+## Développement Android
+
+La première préversion affiche un écran provisoire hors ligne. Aucun compte ni dossier réel ne peut être ouvert. Le lot suivant porte sur la connexion et la vérification du rôle.
+
+Utiliser Node.js 26 et npm. Depuis la racine du dépôt, lancer les commandes suivantes.
+
+```sh
+npm ci --ignore-scripts
+npm run typecheck
+npm test
+npm run export:android
+```
+
+La dernière commande compile le JavaScript et les ressources dans `dist/`. Elle ne crée pas d’APK. Pour le développement interactif, utiliser `npm start`.
+
+Le paquet de préversion est `com.gi554.amani.pro.preview`. Les permissions du microphone et de la caméra restent bloquées pendant cette première étape. Les activer avec leurs contrôles de consentement lors de l’intégration des médias.
