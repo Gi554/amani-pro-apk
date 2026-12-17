@@ -932,3 +932,23 @@ export function Binder({ light = false, ...props }: DeskObjectProps & { light?: 
     </Placed>
   );
 }
+
+/** Carnet de comptes ouvert sur un graphique en barres. */
+export function Ledger(props: DeskObjectProps) {
+  const page = 'M-74 -54H74V54H-74Z';
+  return (
+    <Placed {...props} shadow={<Path d={page} fill={c.shadow} />}>
+      <Path d={page} fill={c.white} />
+      <Path d="M-62 40H62" stroke={c.lavender} strokeWidth={4} strokeLinecap="round" />
+      {[
+        { x: -50, h: 34, color: c.lilac },
+        { x: -26, h: 54, color: c.lilac },
+        { x: -2, h: 42, color: c.lilac },
+        { x: 22, h: 72, color: c.violet },
+        { x: 46, h: 60, color: c.mango },
+      ].map(({ x, h, color }) => (
+        <Rect key={x} x={x - 8} y={38 - h} width={16} height={h} rx={4} fill={color} />
+      ))}
+    </Placed>
+  );
+}

@@ -16,6 +16,7 @@ import {
   Cup,
   Envelope,
   Gathering,
+  Ledger,
   Memo,
   Headphones,
   NameCard,
@@ -79,6 +80,8 @@ const objects = {
       <Binder x={86} y={64} scale={0.62} rotate={8} />
     </>
   ),
+  /** Activité */
+  chart: <Ledger x={70} y={66} scale={0.6} rotate={-11} />,
   /** Groupes de parole */
   gathering: <Gathering x={62} y={62} scale={0.62} />,
   /** Retraits */
