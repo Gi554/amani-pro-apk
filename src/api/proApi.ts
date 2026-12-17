@@ -72,7 +72,7 @@ function resource(data:Payload,user:number):Resource|null{
   return {id,title,description,kind,published,active,stamp};
 }
 type Group={channel?:string;id:number;title:string;schedule:string;languages:string;capacity:number;live:boolean;archived:boolean;members:number[];stamp:string};
-export type GroupThread={id:number;messages:{id:string;time:number;author:string;text:string}[]};
+export type GroupThread={id:number;messages:{id:string;time:number;mine:boolean;author:string;text:string}[]};
 export type Groups={thread?:GroupThread;rows:Group[];contacts:{user:number;patient:number;label:string}[]};
 export type GroupChange={action:'create';title:string;schedule:string;languages:string;capacity:number}|
   {action:'start'|'end';id:number}|{action:'add'|'remove';id:number;user:number};
@@ -646,7 +646,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
           (message.sender_id!==user&&!members.has(message.sender_id)))continue;
         seen.add(message.id);
         const author=message.sender_id===user?'Vous':groups.contacts.find(c=>c.user===message.sender_id)?.label??'Participant';
-        messages.push({id:message.id,time,author,text:message.type==='TEXT'&&typeof message.content==='string'?
+        messages.push({id:message.id,time,mine:message.sender_id===user,author:message.sender_id!==user&&author==='Vous'?'Participant':author,text:message.type==='TEXT'&&typeof message.content==='string'?
           message.content:'Contenu multimédia'});
       }
       return {...groups,thread:{id,messages:messages.sort((a,b)=>a.time-b.time)}};

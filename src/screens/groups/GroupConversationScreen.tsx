@@ -70,7 +70,7 @@ export function GroupConversationScreen({
   const open = closed ? undefined : received;
   const messages = (open ?? []).map((message) => ({
     ...message,
-    mine: message.author === 'Vous',
+    mine: message.mine === true,
     audio: false,
     body: message.text,
   }));
