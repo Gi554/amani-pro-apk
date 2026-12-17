@@ -196,7 +196,8 @@ export function ClosedNotebook(props: DeskObjectProps) {
   );
 }
 
-export function Phone(props: DeskObjectProps) {
+/** `mail` : un code est arrivé. `call` : un appel avec l'équipe. */
+export function Phone({ face = 'mail', ...props }: DeskObjectProps & { face?: 'mail' | 'call' }) {
   return (
     <Placed
       {...props}
@@ -204,20 +205,54 @@ export function Phone(props: DeskObjectProps) {
     >
       <Rect x={-44} y={-84} width={88} height={168} rx={17} fill={c.ink} />
       <Rect x={-37} y={-76} width={74} height={152} rx={11} fill={c.violet} />
-      <Rect x={-28} y={-50} width={56} height={40} rx={6} fill={c.white} />
+      {face === 'mail' ? (
+        <>
+          <Rect x={-28} y={-50} width={56} height={40} rx={6} fill={c.white} />
+          <Path
+            d="M-26 -47L0 -27L26 -47"
+            fill="none"
+            stroke={c.lilac}
+            strokeWidth={5}
+            strokeLinejoin="round"
+          />
+          {[-25, -15, -5, 5, 15, 25].map((x) => (
+            <Circle key={x} cx={x} cy={18} r={3.6} fill={x < 5 ? c.mango : c.lavender} />
+          ))}
+          <Rect x={-22} y={40} width={44} height={16} rx={8} fill={c.lavender} />
+        </>
+      ) : (
+        <>
+          <Circle cy={-20} r={23} fill={c.lavender} />
+          <G transform="translate(-29 24) scale(0.5)">
+            <Path d={WAVE} fill="none" stroke={c.white} strokeWidth={11} strokeLinecap="round" />
+          </G>
+          <Circle cx={-14} cy={56} r={9} fill={c.white} />
+          <Circle cx={14} cy={56} r={9} fill={c.mango} />
+        </>
+      )}
+    </Placed>
+  );
+}
+
+/** Loupe : quelqu'un lit le dossier. */
+export function Magnifier(props: DeskObjectProps) {
+  const shape = (handle: string, rim: string) => (
+    <>
+      <Rect x={-8} y={44} width={16} height={66} rx={8} fill={handle} />
+      <Circle r={44} fill="none" stroke={rim} strokeWidth={10} />
+    </>
+  );
+  return (
+    <Placed {...props} shadow={shape(c.shadow, c.shadow)}>
+      <Circle r={42} fill={c.white} opacity={0.35} />
+      {shape(c.wood, c.mango)}
       <Path
-        d="M-26 -47L0 -27L26 -47"
+        d="M-26 -8A28 28 0 0 1 -6 -27"
         fill="none"
-        stroke={c.lilac}
-        strokeWidth={5}
-        strokeLinejoin="round"
+        stroke={c.white}
+        strokeWidth={6}
+        strokeLinecap="round"
       />
-      <G fill={c.lavender}>
-        {[-25, -15, -5, 5, 15, 25].map((x) => (
-          <Circle key={x} cx={x} cy={18} r={3.6} fill={x < 5 ? c.mango : c.lavender} />
-        ))}
-      </G>
-      <Rect x={-22} y={40} width={44} height={16} rx={8} fill={c.lavender} />
     </Placed>
   );
 }

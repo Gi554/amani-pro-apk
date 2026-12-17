@@ -6,6 +6,7 @@ import {
   Cup,
   Glasses,
   Key,
+  Magnifier,
   Notebook,
   Pen,
   Phone,
@@ -76,6 +77,32 @@ const scenes = {
       <Basket x={206} y={136} scale={0.98} />
       <Calabash x={206} y={136} scale={0.86} />
       <Cup x={366} y={140} scale={0.85} rotate={20} />
+    </>
+  ),
+  /** Le dossier est en cours de lecture. */
+  review: (
+    <>
+      <Cup x={64} y={86} scale={0.78} rotate={160} />
+      <Sheet x={178} y={134} scale={1.05} rotate={-8} sealed />
+      <Magnifier x={240} y={118} scale={1} rotate={-42} />
+      <Sprig x={384} y={170} scale={0.8} rotate={18} />
+    </>
+  ),
+  /** Deux tasses et un téléphone : un entretien. */
+  interview: (
+    <>
+      <Cup x={84} y={140} scale={0.9} rotate={150} />
+      <Phone x={206} y={132} scale={0.98} rotate={-6} face="call" />
+      <Cup x={332} y={122} scale={0.9} rotate={20} />
+      <Sprig x={396} y={226} scale={0.7} rotate={30} />
+    </>
+  ),
+  /** Une feuille sans sceau. */
+  returned: (
+    <>
+      <Glasses x={86} y={150} scale={0.9} rotate={-12} />
+      <Sheet x={206} y={132} scale={1.02} rotate={-5} />
+      <Pen x={308} y={130} scale={1} rotate={26} />
     </>
   ),
 } as const;
