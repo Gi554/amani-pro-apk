@@ -894,24 +894,46 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     const owner=state.identity;
     let socket:ReturnType<typeof api.listen>|undefined;
     let retry:ReturnType<typeof setTimeout>|undefined;
+    let pending:AbortController|undefined;
     let stopped=false;
+    let delay=1500;
     function active(){
       return !stopped&&foreground()&&state.step==='verified'&&state.approved&&
-        state.identity.userId===owner.userId&&state.identity.profileId===owner.profileId;
+        state.identity.userId===owner.userId&&state.identity.profileId===owner.profileId&&state.identity.role===owner.role;
     }
     function stop(){
-      stopped=true;clearTimeout(retry);socket?.close();
+      stopped=true;clearTimeout(retry);pending?.abort();socket?.close();
       listeners.delete(check);
     }
     function check(){if(!active())stop();}
+    function reconnect(){
+      if(!active()||retry)return;
+      pending?.abort();
+      retry=setTimeout(()=>{retry=undefined;void connect();},delay);
+      delay=Math.min(30000,delay*2);
+    }
+    async function sync(access:string){
+      pending?.abort();
+      const ctrl=pending=new AbortController();
+      try{
+        const ids=await api.unreadIds(access,owner.userId,ctrl.signal);
+        if(ctrl.signal.aborted||!active()||state.step!=='verified')return;
+        const shown=state.notices?.items;
+        if(ids.some(id=>!shown?.some(item=>item.id===id)))received();
+      }catch(error){
+        if(ctrl.signal.aborted||!active())return;
+        if(error instanceof Error&&error.message==='denied'){stop();return;}
+        retry=setTimeout(()=>{retry=undefined;if(active())void sync(access);},15000);
+      }
+    }
     async function connect(){
       try{
         const saved=JSON.parse((await serial(vault.read))??'null');
-        if(!active()||!token(saved?.access)||saved.userId!==owner.userId||saved.profileId!==owner.profileId)return;
+        if(!active()||!token(saved?.access)||saved.userId!==owner.userId||saved.profileId!==owner.profileId||saved.role!==owner.role)return;
         socket=api.listen(saved.access,'notifications',()=>{if(active())received();},()=>{
-          if(active())retry=setTimeout(()=>void connect(),10000);
-        });
-      }catch{stop();}
+          clearTimeout(retry);retry=undefined;reconnect();
+        },()=>{if(active()){delay=1500;void sync(saved.access);}});
+      }catch{reconnect();}
     }
     listeners.add(check);
     void connect();

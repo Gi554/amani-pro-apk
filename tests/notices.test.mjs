@@ -104,3 +104,52 @@ test('destinations are allowlisted and never retain payloads or duplicate ids',a
   await assert.rejects(session.openNotices(2,1),/notice-check/);
   assert.ok(calls.every(c=>c.method==='GET'));
 });
+test('reconnect recovers only missed unread notices for the current account with GET',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sockets=[];
+  const original=globalThis.WebSocket;
+  globalThis.WebSocket=class{
+    constructor(){sockets.push(this);}
+    close(){this.closed=true;}
+  };
+  t.after(()=>{globalThis.WebSocket=original;});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const {session,calls}=await setup(profile,
+    [200,[{...notice,recipient:3},{...notice,is_read:true}]],
+    [200,{results:[notice]}]);
+  let count=0;
+  const stop=session.watchNotices(()=>count++);
+  t.after(stop);
+  await tick();
+  sockets[0].onopen();
+  await tick();
+  assert.equal(count,0);
+  sockets[0].onerror();
+  sockets[0].onclose();
+  t.mock.timers.tick(1500);
+  await tick();
+  assert.equal(sockets.length,2);
+  sockets[1].onopen();
+  await tick();
+  assert.equal(count,1);
+  assert.equal(session.snapshot().notices,undefined);
+  assert.ok(calls.slice(-2).every(c=>c.method==='GET'&&c.path.endsWith('/notifications/?is_read=false')));
+  session.lock();
+  assert.equal(sockets[1].closed,true);
+});
+
+test('locking cancels a pending notification check and suppresses late signals',async t=>{
+  let socket,count=0;
+  const original=globalThis.WebSocket;
+  globalThis.WebSocket=class{constructor(){socket=this;}close(){}};
+  t.after(()=>{globalThis.WebSocket=original;});
+  const {session,calls}=await setup(profile,[200,[notice]]);
+  const stop=session.watchNotices(()=>count++);
+  t.after(stop);
+  await new Promise(resolve=>setImmediate(resolve));
+  socket.onopen();
+  session.lock();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.at(-1).signal.aborted,true);
+  assert.equal(count,0);
+});
