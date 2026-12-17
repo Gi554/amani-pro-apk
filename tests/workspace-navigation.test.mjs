@@ -16,11 +16,11 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   const memory=[],out={},effects=[];
   if(life){life.state=state;state.presentation=life.presentation;state.pricing=life.pricing;if(life.role)state.identity.role=life.role;}
   const session={watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
-    openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
+    openDisputes:page=>{state.disputes={page};},fileClaim:input=>{state.claimReceipt='DIS-1';state.claimOperation=input.operation;},...overrides};
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
@@ -52,8 +52,8 @@ test('income, claim form, list and back preserve pagination and keep payouts dis
   screen('EarningsScreen').onOpenPage(2);await tick();
   const row={id:12,currency:'XOF',purpose:'Test',gross:'5000'};
   screen('EarningsScreen').onClaim(row);
-  assert.equal(screen('ClaimForm').operation,12);
-  screen('ClaimForm').back();
+  assert.equal(screen('NewClaimScreen').operation.id,12);
+  screen('NewClaimScreen').onBack();
   assert.equal(screen('EarningsScreen').earnings.page,2);
   screen('EarningsScreen').onOpenClaims();await tick();
   screen('ClaimsScreen').onOpenPage(3);await tick();
@@ -62,7 +62,13 @@ test('income, claim form, list and back preserve pagination and keep payouts dis
   assert.equal(screen('Workspace').current,'space');
   screen('SpaceScreen').onOpen('earnings');await tick();
   screen('EarningsScreen').onClaim(row);
-  screen('ClaimForm').submit({operation:12});await tick();
+  screen('NewClaimScreen').onSubmit({operation:12});await tick();
+  assert.equal(screen('NewClaimScreen').receipt,'DIS-1');
+  screen('NewClaimScreen').onBack();
+  screen('EarningsScreen').onClaim({...row,id:13});
+  assert.equal(screen('NewClaimScreen').receipt,undefined);
+  screen('NewClaimScreen').onOpenClaims();await tick();
+  screen('ClaimsScreen').onBack();
   assert.equal(screen('Workspace').current,'space');
 });
 
@@ -288,4 +294,18 @@ test('the notice screen marks only a visible unread item on its original page',a
   center.onMarkRead(4);
   center.onMarkRead(9);await tick();
   assert.deepEqual(calls,[[1,undefined],[3,undefined],[3,9]]);
+});
+test('an unconfirmed claim stays open, cannot be resent and routes to the claims list',async()=>{
+  let count=0;
+  const screen=app({fileClaim:async()=>{count++;throw Error('claim-check')}});
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('earnings');await tick();
+  screen('EarningsScreen').onClaim({id:14,currency:'XOF',gross:'1000'});
+  screen('NewClaimScreen').onSubmit({operation:14});await tick();
+  const form=screen('NewClaimScreen');
+  assert.equal(form.error,'claim-check');
+  form.onSubmit({operation:14});await tick();
+  assert.equal(count,1);
+  form.onOpenClaims();await tick();
+  assert.ok(screen('ClaimsScreen'));
 });

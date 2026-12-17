@@ -26,8 +26,8 @@ import {ResourcePanel,type FileProblem,type ResourceForm} from './src/navigation
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
 import {payoutTestEnabled} from './src/api/proApi';
 import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
-import {FinancePage} from './src/screens/finance/FinancePage';
-import {ClaimForm} from './src/navigation/ClaimForm';
+import {NewClaimScreen,toClaimError} from './src/screens/finance';
+
 import {PricingScreen,toPricingError,type Pricing} from './src/screens/pricing';
 import {ProfileScreen,toProfileError,type Profile} from './src/screens/profile';
 import {File} from 'expo-file-system';
@@ -361,7 +361,7 @@ export default function App(){
       }
     }
     return <>
-      {!!state.claimReceipt&&<Text accessibilityRole="alert">Réclamation enregistrée · {state.claimReceipt}</Text>}
+
       <SpaceScreen role={state.identity.role} pages={pages} newNotice={newNotice}
         testOnly busy={busy} onOpen={open} onSignOut={logout}/>
     </>;
@@ -632,7 +632,7 @@ export default function App(){
       onWithdraw={payoutTestEnabled&&wallet?.currency==='XOF'?()=>{if(!busy)setFinance({available:wallet.available});}:undefined}
       onOpenWithdrawals={payoutTestEnabled?history:undefined}
       onOpenClaims={()=>showFinance('claims')} onOpenPage={page=>showFinance('earnings',page)}
-      onClaim={row=>{if(!busy&&session.snapshot()===state)setFinance(row);}}/>;
+      onClaim={row=>{if(!busy&&session.snapshot()===state){setReasonCode('');setFinance(row);}}}/>;
     if('available' in finance)return <WithdrawScreen available={finance.available} currency="XOF"
       result={state.payout} sending={busy} onBack={income} onOpenHistory={history}
       error={!reasonCode?undefined:reasonCode==='limited'||reasonCode==='denied'||reasonCode==='payout-refused'?reasonCode:'offline'}
@@ -640,15 +640,20 @@ export default function App(){
         if(!busy&&payoutTestEnabled&&!state.payout&&session.snapshot()===state)
           void perform(()=>session.submitWithdrawal(request));
       }}/>;
-    const cancel=()=>{if(!busy)setFinance('earnings');};
-    return <FinancePage title="Nouvelle réclamation" heading="Mes revenus" object="notebook"
-      summary={finance.purpose+' · '+finance.gross+' '+finance.currency} refreshing={false} onRefresh={()=>{}} onBack={cancel}>
-      <ClaimForm operation={finance.id} currency={finance.currency} busy={busy} back={cancel}
-        submit={input=>{
-          if(busy||session.snapshot()!==state||input.operation!==finance.id)return;
-          void perform(()=>session.fileClaim(input)).finally(()=>setFinance(undefined));
-        }}/>
-    </FinancePage>;
+    const receipt=state.claimOperation===finance.id?state.claimReceipt:undefined;
+    return <NewClaimScreen key={finance.id} operation={finance} sending={busy} receipt={receipt}
+      error={reasonCode?toClaimError(reasonCode):undefined}
+      onBack={()=>{
+        if(busy)return;
+        if(!state.earnings){income();return;}
+        setReasonCode('');setFinance('earnings');
+      }}
+      onOpenClaims={()=>showFinance('claims')} onReload={income}
+      onSubmit={input=>{
+        if(busy||receipt||session.snapshot()!==state||input.operation!==finance.id||
+          ['claim-check','claim-changed','claim-existing'].includes(reasonCode))return;
+        void perform(()=>session.fileClaim(input));
+      }}/>;
   }
   function auth(){
     if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
