@@ -14,6 +14,7 @@ import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
+import {EarningsPanel} from './src/navigation/EarningsPanel';
 import {PricingPanel} from './src/navigation/PricingPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
@@ -339,6 +340,8 @@ export default function App(){
             await session.savePresentation(base,next);
             done();
           },'Présentation enregistrée.')}/>}
+        {tab==='space'&&section==='home'&&state.approved&&<EarningsPanel data={state.earnings} busy={busy}
+          open={page=>void perform(()=>session.openEarnings(page))}/>}
         {tab==='space'&&section==='home'&&state.approved&&(state.pricing?
           <PricingPanel key={JSON.stringify(state.pricing)} data={state.pricing} volunteer={state.identity.role==='VOLUNTEER'}
             busy={busy} submit={input=>{if(session.snapshot()===state)void perform(()=>session.savePrice(state.pricing!,input),'Conditions enregistrées.');}}/>:
