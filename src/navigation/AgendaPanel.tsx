@@ -9,7 +9,7 @@ export function AgendaPanel({agenda,busy,open,save,act,choose}:Props){
     <Button title={title} disabled={busy} color="#174D43" onPress={()=>open(kind,page)}/>;
   const format=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
   function actions(entry:Agenda['entries'][number]){
-    if(!agenda||!['REQUESTED','SCHEDULED','CONFIRMED'].includes(entry.code))return null;
+    if(!agenda||!['REQUESTED','SCHEDULED','CONFIRMED','IN_PROGRESS'].includes(entry.code))return null;
     const id=entry.id;
     const options=agenda.moving===id?agenda.options:undefined;
     const available=options?.entries.filter(slot=>slot.code==='AVAILABLE'&&slot.start!==null&&slot.start>Date.now());
@@ -19,7 +19,11 @@ export function AgendaPanel({agenda,busy,open,save,act,choose}:Props){
         {text:'Retour',style:'cancel'},
         {text:'Valider',style:change.action==='cancel'?'destructive':'default',onPress:()=>act(change)}
       ])}/>;
+    if(entry.code==='IN_PROGRESS')return action('Clôturer la séance',{id,action:'complete'},
+      'Cette séance sera enregistrée comme terminée.');
     return <View style={{gap:6}}>
+      {action('Démarrer la séance',{id,action:'start'},
+        'Cette action enregistre le début de la séance et accepte une éventuelle demande de mise en relation. Elle ne lance pas d’appel.')}
       {entry.code!=='CONFIRMED'&&entry.start!==null&&action('Confirmer le rendez-vous',{id,action:'confirm'},
         'Le patient sera prévenu et sa demande de mise en relation sera acceptée si elle est en attente.')}
       <Button title="Déplacer" disabled={busy} onPress={()=>choose(id,1)}/>

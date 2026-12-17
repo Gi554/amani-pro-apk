@@ -17,7 +17,7 @@ function future(time:number){
   return Number.isFinite(new Date(time).getTime())&&time>Date.now();
 }
 type Entry={code:string;id:number;start:number|null;end:number|null;status:string;mode:string};
-export type MeetingChange={action:'confirm'|'cancel';id:number}|{action:'reschedule';id:number;slotId:number};
+export type MeetingChange={action:'confirm'|'cancel'|'start'|'complete';id:number}|{action:'reschedule';id:number;slotId:number};
 export type Agenda={options?:Agenda;moving?:number;kind:AgendaKind;page:number;next:boolean;entries:Entry[];partial:boolean};
 const slotLabels=new Map([['AVAILABLE','Libre'],['BOOKED','Réservé'],['CANCELLED','Annulé']]);
 const appointmentLabels=new Map([['REQUESTED','Demandé'],['SCHEDULED','Planifié'],['CONFIRMED','Confirmé'],
@@ -144,7 +144,8 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     },
     async changeMeeting(access:string,owner:number,original:Agenda,change:MeetingChange,s:AbortSignal){
       const row=original.entries.find(item=>item.id===change.id);
-      if(original.kind!=='consultations'||!row||!['REQUESTED','SCHEDULED','CONFIRMED'].includes(row.code))
+      if(original.kind!=='consultations'||!row||(change.action==='complete'?row.code!=='IN_PROGRESS':
+        !['REQUESTED','SCHEDULED','CONFIRMED'].includes(row.code)))
         throw Error('denied');
       const path='/api/consultations/'+row.id+'/';
       const current=await request(path,s,undefined,access);
@@ -166,11 +167,12 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         expectedStart=slot.start;
       }else if(change.action==='confirm'){
         if(row.code==='CONFIRMED'||row.start===null)throw Error('denied');
-      }else if(change.action!=='cancel')throw Error('denied');
+      }else if(!['cancel','start','complete'].includes(change.action))throw Error('denied');
       const reply=await request(path+change.action+'/',s,body,access);
       validateWrite(reply.status,200);
       const updated=parseAgenda({results:[reply.data]},'consultations',1,owner).entries[0];
-      if(!updated||updated.id!==row.id||updated.code!==(change.action==='cancel'?'CANCELLED':'CONFIRMED')||
+      const expected={cancel:'CANCELLED',start:'IN_PROGRESS',complete:'COMPLETED',confirm:'CONFIRMED',reschedule:'CONFIRMED'};
+      if(!updated||updated.id!==row.id||updated.code!==expected[change.action]||
         (change.action!=='cancel'&&updated.start!==expectedStart)||
         (change.action==='reschedule'&&reply.data.availability_slot!==change.slotId))throw Error('agenda-unknown');
     },
