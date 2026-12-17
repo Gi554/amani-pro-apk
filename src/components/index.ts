@@ -13,6 +13,7 @@ export * from './feedback/Counter';
 export * from './feedback/Loading';
 export * from './feedback/Notice';
 export * from './forms/cleanCode';
+export * from './forms/describeDocument';
 export * from './forms/ChoiceField';
 export * from './forms/CodeField';
 export * from './forms/DocumentField';
