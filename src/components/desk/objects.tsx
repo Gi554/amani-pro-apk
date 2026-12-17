@@ -837,3 +837,22 @@ export function Tag(props: DeskObjectProps) {
     </Placed>
   );
 }
+
+/** Pense-bête : un coin replié et une punaise. */
+export function Memo({ light = false, ...props }: DeskObjectProps & { light?: boolean }) {
+  const sheet = 'M-44 -44H44V22L22 44H-44Z';
+  return (
+    <Placed {...props} shadow={<Path d={sheet} fill={c.shadow} />}>
+      <Path d={sheet} fill={light ? c.lavender : c.mango} />
+      <Path d="M44 22H22V44Z" fill={light ? c.lilac : c.straw} />
+      <Path
+        d="M-26 -10H24M-26 8H10"
+        stroke={light ? c.violet : c.white}
+        strokeWidth={6}
+        strokeLinecap="round"
+      />
+      <Circle cy={-32} r={9} fill={light ? c.mango : c.violetDeep} />
+      <Circle cx={-3} cy={-35} r={3} fill={c.white} opacity={0.7} />
+    </Placed>
+  );
+}
