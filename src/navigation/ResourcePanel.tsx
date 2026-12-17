@@ -1,13 +1,13 @@
 import {useState} from 'react';
-import {Button,Text,TextInput,View} from 'react-native';
+import {Alert,Button,Text,TextInput,View} from 'react-native';
 import type {Library,ResourceDraft,Resource} from '../api/proApi';
 import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
 import type {File} from 'expo-file-system';
 
-type Props={data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
+type Props={unpublish:(id:number)=>void;data?:Library;file?:File;busy:boolean;load:()=>void;pick:()=>void;remove:()=>void;
   save:(input:ResourceDraft)=>Promise<boolean>};
-export function ResourcePanel({data,file,busy,load,pick,remove,save}:Props){
+export function ResourcePanel({unpublish,data,file,busy,load,pick,remove,save}:Props){
   const [title,setTitle]=useState('');
   const [description,setDescription]=useState('');
   const [video,setVideo]=useState('');
@@ -40,8 +40,11 @@ export function ResourcePanel({data,file,busy,load,pick,remove,save}:Props){
       <Text>Utilisez uniquement des contenus fictifs, sans information personnelle.</Text>
       {!data.rows.length&&<Text>Aucune ressource enregistrée.</Text>}
       {data.rows.map(item=><View key={item.id}>
-        <Text>{item.title} · {item.published?(item.active?'Publié':'Inactif'):'Brouillon'}</Text>
-        {!item.published&&button('Modifier le titre et la description',()=>reset(item))}
+        <Text>{item.title} · {!item.active?'Inactif':item.published?'Publié':'Brouillon'}</Text>
+        {item.active&&item.published&&!recording&&!editing&&button('Dépublier',()=>Alert.alert(
+          'Retirer cette ressource de la publication ?',item.title+' restera dans vos brouillons.',
+          [{text:'Annuler',style:'cancel'},{text:'Dépublier',onPress:()=>unpublish(item.id)}]))}
+        {item.active&&!item.published&&button('Modifier le titre et la description',()=>reset(item))}
       </View>)}
       {preview?<>
         <Text accessibilityRole="header">Aperçu · {kind}</Text>

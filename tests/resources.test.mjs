@@ -51,3 +51,23 @@ test('multipart draft has explicit visibility and no replay after a timeout',asy
   assert.equal(calls.at(-1).body.get('is_published'),'false');
   assert.equal(calls.filter(c=>c.method==='POST').length,1);
 });
+
+test('unpublishing affects only visibility for a live owned resource',async()=>{
+  const published={...item,is_published:true};
+  const {session,calls}=await setup(profile,[200,profile],[200,[published]],[200,profile],[200,published],[200,item]);
+  await session.openLibrary();
+  await session.unpublish(1);
+  assert.deepEqual(JSON.parse(calls.at(-1).body),{is_published:false});
+  assert.equal(calls.at(-1).method,'PATCH');
+  assert.equal(session.snapshot().library.rows[0].published,false);
+});
+test('unpublishing requires the same author and version and never retries',async()=>{
+  const published={...item,is_published:true};
+  for(const change of [{created_by:3},{is_active:false},{updated_at:'2026-12-16T03:00:00Z'},{}]){
+    const {session,calls}=await setup(profile,[200,profile],[200,[published]],[200,profile],[200,{...published,...change}],[502,{}]);
+    await session.openLibrary();
+    const stale=Object.keys(change).length>0;
+    await assert.rejects(session.unpublish(1),stale?/draft-conflict/:/resource-check/);
+    assert.equal(calls.filter(c=>c.method==='PATCH').length,stale?0:1);
+  }
+});
