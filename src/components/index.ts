@@ -29,5 +29,6 @@ export * from './layout/StepBar';
 export * from './layout/TabBar';
 export * from './layout/Timeline';
 export * from './layout/useBack';
+export * from './layout/useNow';
 export * from './layout/WorkspaceFrame';
 export * from './text/ProText';

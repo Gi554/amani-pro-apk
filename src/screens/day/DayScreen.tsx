@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import {
   AlertBand,
@@ -11,6 +11,7 @@ import {
   Monogram,
   Notice,
   ProText,
+  useNow,
 } from '../../components';
 import { radii, sizes, spacing, useTheme } from '../../theme';
 import {
@@ -30,8 +31,6 @@ import {
   type DayError,
 } from './dayRules';
 import { DayThread, modeIcon } from './DayThread';
-
-const TICK = 15_000;
 
 export interface DayScreenProps {
   role: 'PROFESSIONAL' | 'VOLUNTEER';
@@ -282,14 +281,4 @@ function Requests({ count, more, onPress }: { count: number; more: boolean; onPr
 
 function Gutter({ children }: { children: ReactNode }) {
   return <View style={{ gap: spacing.md, paddingHorizontal: spacing.gutter }}>{children}</View>;
-}
-
-/** L'heure du téléphone, relue régulièrement pour les délais et le passage à minuit. */
-function useNow(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), TICK);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
