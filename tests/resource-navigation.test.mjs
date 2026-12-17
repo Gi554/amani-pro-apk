@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
+import {resourceUploadsEnabled} from '../src/api/proApi.ts';
 import * as rules from '../src/screens/resources/resourceRules.ts';
 import * as messages from '../src/screens/resources/resourceMessages.ts';
 import {describeAttachment} from '../src/services/messaging.ts';
@@ -13,7 +14,7 @@ function setup(overrides={}){
   const memory=[],out={},calls=[];
   let cursor=0;
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({...rules,...messages,describeAttachment,jsx,jsxs:jsx,useVoiceRecorder:()=>null,
+  const deps=new Proxy({...rules,...messages,resourceUploadsEnabled,describeAttachment,jsx,jsxs:jsx,useVoiceRecorder:()=>null,
     useRef:value=>memory[cursor++]??={current:value},
     useState:initial=>{
       const i=cursor++;
@@ -52,7 +53,7 @@ test('editing keeps the original stamp and does not upload another file',async()
   assert.deepEqual(calls,[{id:5,kind:'DOCUMENT',stamp:'v1',title:'Modifié',description:''}]);
   assert.equal(screen('ResourcesScreen').done,'saved');
 });
-test('format selection keeps the draft across picking and sends at most once',async()=>{
+test('format selection keeps the local preview without sending the picked file',async()=>{
   let initial;
   const {screen}=setup({pick:value=>initial=value});
   screen('ResourcesScreen').onCreate();
@@ -65,9 +66,9 @@ test('format selection keeps the draft across picking and sends at most once',as
   assert.equal(page.file.mime,file.type);
   assert.equal(page.draft.title,'Test');
   page.onSave();page.onSave();await tick();
-  assert.equal(restored.calls.length,1);
-  assert.equal(restored.calls[0].kind,'PODCAST');
-  assert.equal(restored.calls[0].file.part.uri,file.uri);
+  assert.equal(page.localFilesOnly,true);
+  assert.equal(page.kind,'PODCAST');
+  assert.deepEqual(restored.calls,[]);
 });
 test('cancel from composition clears the picker and does not submit',()=>{
   let removed=0;
@@ -76,4 +77,11 @@ test('cancel from composition clears the picker and does not submit',()=>{
   screen('ResourcesScreen');
   assert.equal(removed,1);
   assert.equal(calls.length,0);
+});
+test('a video link can still be saved and double taps send it only once',async()=>{
+  const link='https://example.invalid/demo';
+  const {screen,calls}=setup({initial:{kind:'VIDEO',draft:{...rules.emptyDraft,title:'Test',link}}});
+  const page=screen('ComposeScreen');
+  page.onSave();page.onSave();await tick();
+  assert.deepEqual(calls,[{title:'Test',description:'',kind:'VIDEO',video:link}]);
 });

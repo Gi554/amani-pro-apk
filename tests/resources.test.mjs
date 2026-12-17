@@ -44,11 +44,11 @@ test('cannot patch a published or reassigned document',async()=>{
     assert.ok(calls.every(c=>c.method==='GET'));
   }
 });
-test('multipart draft has explicit visibility and no replay after a timeout',async()=>{
+test('link draft has explicit visibility and no replay after a timeout',async()=>{
   const {session,calls}=await setup(profile,[200,profile],[200,[]],[200,profile],[503,{}]);
   await session.openLibrary();
-  await assert.rejects(session.saveDraft({...draft,video:undefined,file:{kind:'VIDEO',part:{type:'video/mp4',uri:'content://picker/demo',name:'piece.mp4'}}}),/draft-check/);
-  assert.equal(calls.at(-1).body.get('is_published'),'false');
+  await assert.rejects(session.saveDraft(draft),/draft-check/);
+  assert.equal(JSON.parse(calls.at(-1).body).is_published,false);
   assert.equal(calls.filter(c=>c.method==='POST').length,1);
 });
 
@@ -178,4 +178,13 @@ test('library filters by status before accent-insensitive multiword search',()=>
   assert.deepEqual(visibleResources(rows,'archived',''),[rows[2]]);
   assert.deepEqual(visibleResources(rows,'published','réveil'),[]);
   assert.equal(rows.length,3);
+});
+test('local media cannot be transmitted by the draft API even if navigation is bypassed',async()=>{
+  let sent=0;
+  const api=createProApi(async()=>{sent++;throw Error('network')});
+  for(const [kind,media] of [['VIDEO','VIDEO'],['PODCAST','AUDIO'],['AUDIO','AUDIO'],['IMAGE','IMAGE'],['DOCUMENT','FILE']]){
+    const file={kind:media,part:{uri:'content://picker/demo',type:'audio/mp4',name:'demo'}};
+    await assert.rejects(api.draft('demo',2,{kind,title:'Test',description:'',file},new AbortController().signal),/local-preview/);
+  }
+  assert.equal(sent,0);
 });

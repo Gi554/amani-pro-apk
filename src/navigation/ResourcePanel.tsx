@@ -2,7 +2,7 @@ import {mustReread} from '../screens/resources/resourceMessages';
 import {useRef,useState} from 'react';
 import {Linking} from 'react-native';
 import type {File} from 'expo-file-system';
-import type {Library,ResourceDraft as Input,Resource} from '../api/proApi';
+import {resourceUploadsEnabled,type Library,type ResourceDraft as Input,type Resource} from '../api/proApi';
 import {describeAttachment} from '../services/messaging';
 import {downloadResource,type PreviewLoader} from '../services/attachment';
 import {useVoiceRecorder} from './useVoiceRecorder';
@@ -69,8 +69,9 @@ export function ResourcePanel({back,reason,initial,data,file,problem,busy,archiv
   }catch{problem='lost';}
   const audio=kind==='AUDIO'||kind==='PODCAST';
   const ready=recorder?.state.phase==='ready';
+  const previewOnly=!selected&&!resourceUploadsEnabled;
   async function submit(){
-    if(busy||sending.current||mustReread(error))return;
+    if(busy||sending.current||mustReread(error)||(previewOnly&&(file||ready||kind!=='VIDEO')))return;
     sending.current=true;
     warn(undefined);
     const base={title:draft.title,description:draft.description,kind};
@@ -85,7 +86,7 @@ export function ResourcePanel({back,reason,initial,data,file,problem,busy,archiv
     finally{sending.current=false;}
     if(ok)close('saved');
   }
-  return <ComposeScreen kind={kind} editing={selected} draft={draft} onChangeDraft={change}
+  return <ComposeScreen localFilesOnly={previewOnly} kind={kind} editing={selected} draft={draft} onChangeDraft={change}
     file={picked} fileProblem={problem} onPickFile={()=>pick({kind,draft})} onRemoveFile={remove}
     recorder={audio&&recorder?{state:recorder.state,limitMs:recorder.limitMs,
       onStart:()=>void recorder.start(),onFinish:()=>void recorder.finish(),onCancel:()=>void recorder.cancel(),

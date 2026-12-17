@@ -1,5 +1,7 @@
 import type {WithdrawalRequest,Withdrawals,Withdrawal} from '../screens/finance/withdrawalRules';
 const origin = 'https://api-test.amanibj.com';
+// Enable only after the storage access checks in the release checklist pass.
+export const resourceUploadsEnabled=false;
 export const payoutTestEnabled=origin==='https://api-test.amanibj.com';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
@@ -639,6 +641,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       return saved;
     },
     async draft(access:string,user:number,input:ResourceDraft,s:AbortSignal,base?:Resource){
+      if(input.file&&!resourceUploadsEnabled)throw Error('local-preview');
       const title=input.title.trim(),description=input.description.trim(),kind=input.kind;
       if(!title||title.length>255||!formatsForResource.has(kind))throw Error('draft-invalid');
       const path='/api/contents/';
