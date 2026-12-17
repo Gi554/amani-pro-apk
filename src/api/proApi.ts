@@ -3,7 +3,7 @@ type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
 export type Upload={kind:'AUDIO'|'IMAGE'|'VIDEO'|'FILE';part:{uri:string;type:string;name:string}};
-export type Thread={id:string;peer:number;unread:number|null};
+export type Thread={label?:string;id:string;peer:number;unread:number|null};
 export type Inbox={threads:Thread[];page:number;more:boolean};
 export type Chat={label:string;thread:Thread;messages:{id:string;mine:boolean;audio:boolean;body:string;time:number}[]};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);

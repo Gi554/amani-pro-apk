@@ -29,9 +29,10 @@ const links=[{id:3,patient_user_id:4,professional_id:8,status:'ACCEPTED',is_acti
 const message={id:'00000000-0000-4000-8000-000000000002',type:'TEXT',sender_id:4,conversation:id,
   content:'Bonjour',created_at:'2026-10-14T12:00:00Z'};
 async function opened(...steps){
-  const ctx=await setup(profile,[200,profile],[200,[thread]],[200,profile],[200,links],[200,thread],
+  const ctx=await setup(profile,[200,profile],[200,[thread]],[200,links],[200,profile],[200,links],[200,thread],
     [200,[message,{...message,sender_id:3,content:'hidden'}]],[200,profile],[200,links],...steps);
   await ctx.session.openInbox();
+  assert.equal(ctx.session.snapshot().inbox.threads[0].label,'Contact 3');
   assert.doesNotMatch(JSON.stringify(ctx.session.snapshot()),/hidden/);
   await ctx.session.openChat(id);
   assert.equal(ctx.session.snapshot().chat.messages.length,1);
@@ -47,10 +48,11 @@ test('text addressed to the selected discussion and erased on lock',async()=>{
   assert.doesNotMatch(stored()+JSON.stringify(session.snapshot()),/Bonjour|Réponse|hidden/);
 });
 test('inactive links block access to history',async()=>{
-  const {session,calls}=await setup(profile,[200,profile],[200,[thread]],[200,profile],[200,[{...links[0],is_active:false}]]);
+  const {session,calls}=await setup(profile,[200,profile],[200,[thread]],[200,links],[200,profile],[200,[{...links[0],is_active:false}]]);
   await session.openInbox();
   await assert.rejects(session.openChat(id),/chat-access/);
-  assert.equal(calls.length,5);
+  assert.equal(calls.length,6);
+  assert.ok(!calls.some(c=>c.path.endsWith('/messages/')));
 });
 test('membership or recipient changes block sending',async()=>{
   for(const participants of [[{id:2},{id:5}],[{id:4},{id:5}]]){
@@ -75,7 +77,7 @@ test('live events reload verified history and close on lock without leaking the 
   };
   t.after(()=>{globalThis.WebSocket=old;});
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
-  const {session,calls}=await setup(profile,[200,profile],[200,[thread]],[200,profile],[200,links],[200,thread],
+  const {session,calls}=await setup(profile,[200,profile],[200,[thread]],[200,links],[200,profile],[200,links],[200,thread],
     [200,[message]],[200,links],[200,thread],[200,[{...message,content:'Reçu'}]]);
   await session.openInbox();
   await session.openChat(id);
@@ -108,4 +110,22 @@ test('media upload is scoped to the open private thread, without storing signed 
   assert.equal(form.get('type'),'AUDIO');
   assert.ok(form.has('file'));
   assert.doesNotMatch(JSON.stringify(session.snapshot()),/signed|content:\/\//);
+});
+
+test('uncertain send allows a verified read without replay or old message retention',async()=>{
+  const {session,calls}=await opened([200,thread],[502,{}],[200,profile],[200,links],[200,thread],[200,[message]]);
+  await assert.rejects(session.openChat(id,'Test'),/chat-check/);
+  assert.equal(session.snapshot().chat,undefined);
+  assert.equal(session.snapshot().retryChat.id,id);
+  await session.openChat(id);
+  assert.equal(session.snapshot().retryChat,undefined);
+  assert.equal(session.snapshot().chat.messages[0].body,'Bonjour');
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});
+test('revocation during verification closes the conversation',async()=>{
+  const {session,calls}=await opened([200,thread],[502,{}],[200,profile],[200,[]]);
+  await assert.rejects(session.openChat(id,'Test'),/chat-check/);
+  await assert.rejects(session.openChat(id),/chat-access/);
+  assert.equal(session.snapshot().retryChat,undefined);
+  assert.equal(calls.filter(c=>c.method==='POST').length,1);
 });

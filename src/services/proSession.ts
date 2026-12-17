@@ -6,7 +6,7 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; earnings?:Earnings; notices?:Notices; library?:Library; groups?:Groups; shared?:{id:number;file:Awaited<ReturnType<ReturnType<typeof createProApi>['shared']>>}; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; retryChat?:Chat['thread']; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; earnings?:Earnings; notices?:Notices; library?:Library; groups?:Groups; shared?:{id:number;file:Awaited<ReturnType<ReturnType<typeof createProApi>['shared']>>}; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -479,7 +479,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'disputes'|'earnings'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'shared'|'links'|'chat'|'inbox'>>>){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'disputes'|'earnings'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'shared'|'links'|'chat'|'inbox'>>>,retryId?:string){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -487,7 +487,15 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       current(s);
       if(!state.approved)throw Error('denied');
       try{
-        const result=await job(access,previous,s);
+        const result=await job(access,previous,s).catch(error=>{
+          current(s);
+          if(retryId&&state.step==='verified'&&state.approved&&error instanceof Error&&
+            !['denied','chat-access','cancelled'].includes(error.message)){
+            const thread=previous.chat?.thread??previous.retryChat??previous.inbox?.threads.find(t=>t.id===retryId);
+            if(thread?.id===retryId)update({...state,retryChat:thread});
+          }
+          throw error;
+        });
         current(s);
         update({...state,...result});
       }catch(error){
@@ -591,11 +599,22 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     return file.bytes;
   }
   function openInbox(page=1){
-    return work(async(access,previous,s)=>({inbox:await api.inbox(access,previous.identity.userId,page,s)}));
+    return work(async(access,previous,s)=>{
+      const inbox=await api.inbox(access,previous.identity.userId,page,s);
+      if(!inbox.threads.length)return {inbox};
+      const labels=new Map<number,string>();
+      for(let n=1;n<=100;n++){
+        const links=await api.links(access,previous.identity.profileId,n,s);
+        current(s);
+        for(const link of links.rows)if(!link.pending)labels.set(link.user,link.label);
+        if(!links.more||inbox.threads.every(t=>labels.has(t.peer)))break;
+      }
+      return {inbox:{...inbox,threads:inbox.threads.map(t=>({...t,label:labels.get(t.peer)}))}};
+    });
   }
   function openChat(id:string,body?:string|Upload){
     return work(async(access,previous,s)=>{
-      const thread=previous.inbox?.threads.find(item=>item.id===id)??previous.chat?.thread;
+      const thread=previous.inbox?.threads.find(item=>item.id===id)??previous.chat?.thread??previous.retryChat;
       if(!thread||thread.id!==id||(body!==undefined&&previous.chat?.thread.id!==id))throw Error('chat-access');
       let label='';
       for(let page=1;page<=100;page++){
@@ -608,7 +627,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       if(!label)throw Error('chat-access');
       const chat=await api.chat(access,previous.identity.userId,thread,label,s,body);
       return {chat};
-    });
+    },id);
   }
   function openAlerts(){
     return work(async(access,previous,s)=>({alerts:{items:await api.alerts(access,s)}}));
