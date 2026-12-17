@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+
+const source=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+const {outputText}=ts.transpileModule(source,{compilerOptions:{
+  module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX
+}});
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+// Exercise the real route callbacks with in-memory hooks and no native or network access.
+function app(overrides={}){
+  let cursor=0;
+  const state={step:'verified',approved:true,identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
+  const memory=[],out={};
+  const session={snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
+    openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
+  const jsx=(type,props)=>({type,props});
+  const deps=new Proxy({session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+    CallCover:{Provider:'Provider'},AppState:{currentState:'active'},useFonts:()=>[true],
+    useSyncExternalStore:()=>state,useEffect:()=>{},useRef:v=>memory[cursor++]??={current:v},
+    useState:v=>{
+      const i=cursor++;
+      if(!(i in memory))memory[i]=v;
+      return [memory[i],next=>memory[i]=typeof next==='function'?next(memory[i]):next];
+    }},{get:(obj,key)=>obj[key]??key});
+  new Function('require','exports',outputText)(()=>deps,out);
+  function find(node,name){
+    if(!node)return;
+    if(Array.isArray(node))return node.map(child=>find(child,name)).find(Boolean);
+    if(node.type===name||node.props?.title===name)return node.props;
+    return find(node.props?.children,name);
+  }
+  return name=>{
+    cursor=0;
+    const props=find(out.default(),name);
+    assert.ok(props,name);
+    return props;
+  };
+}
+test('income, claim form, list and back preserve pagination and keep payouts disabled',async()=>{
+  const screen=app();
+  screen('Workspace').onSelect('space');
+  screen('Mes revenus').onPress();await tick();
+  assert.equal(screen('EarningsScreen').onWithdraw,undefined);
+  screen('EarningsScreen').onOpenPage(2);await tick();
+  const row={id:12,currency:'XOF',purpose:'Test',gross:'5000'};
+  screen('EarningsScreen').onClaim(row);
+  assert.equal(screen('ClaimForm').operation,12);
+  screen('ClaimForm').back();
+  assert.equal(screen('EarningsScreen').earnings.page,2);
+  screen('EarningsScreen').onOpenClaims();await tick();
+  screen('ClaimsScreen').onOpenPage(3);await tick();
+  assert.equal(screen('ClaimsScreen').claims.page,3);
+  screen('ClaimsScreen').onBack();
+  assert.equal(screen('Workspace').current,'space');
+  screen('Mes revenus').onPress();await tick();
+  screen('EarningsScreen').onClaim(row);
+  screen('ClaimForm').submit({operation:12});await tick();
+  assert.equal(screen('Workspace').current,'space');
+});
