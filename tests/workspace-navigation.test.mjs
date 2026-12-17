@@ -10,18 +10,20 @@ const {outputText}=ts.transpileModule(source,{compilerOptions:{
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Exercise the real route callbacks with in-memory hooks and no native or network access.
-function app(overrides={},alertsEnabled=false,payoutTestEnabled=false){
+function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   let cursor=0;
   const state={step:'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
-  const memory=[],out={};
-  const session={snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
+  const memory=[],out={},effects=[];
+  if(life)life.state=state;
+  const session={watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
   const deps=new Proxy({toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
-    CallCover:{Provider:'Provider'},AppState:{currentState:'active'},useFonts:()=>[true],
-    useSyncExternalStore:()=>state,useEffect:()=>{},useRef:v=>memory[cursor++]??={current:v},
+    CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
+    AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
+    useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
     useState:v=>{
       const i=cursor++;
       if(!(i in memory))memory[i]=v;
@@ -37,6 +39,7 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false){
   return (name,required=true)=>{
     cursor=0;
     const props=find(out.default(),name);
+    for(const effect of effects.splice(0))effect();
     if(required)assert.ok(props,name);
     return props;
   };
@@ -156,4 +159,39 @@ test('space loads resources and notices separately and rejects disabled routes',
   assert.ok(screen('NoticesPanel'));
   assert.equal(screen('ResourcePanel',false),undefined);
   assert.deepEqual(calls,['library','notices']);
+});
+test('system picker restores the form only to the same approved owner after unlock',async()=>{
+  for(const outcome of ['same','different','revoked','cancel']){
+    let finish,loads=0;
+    const life={File:{pickFileAsync:()=>new Promise(resolve=>finish=resolve)}};
+    const screen=app({openLibrary:async()=>{loads++}},false,false,life);
+    screen('Workspace');await tick();
+    screen('Workspace').onSelect('space');
+    screen('SpaceScreen').onOpen('resources');await tick();
+    const form={title:'Test',description:'Fictif',podcast:true,video:''};
+    screen('ResourcePanel').pick(form);
+    life.state.step='locked';
+    screen('LockedScreen',false);
+    const file={name:'demo.mp3'};
+    finish({canceled:outcome==='cancel',result:file});await tick();
+    life.state.step='verified';
+    if(outcome==='different')life.state.identity.userId=44;
+    if(outcome==='revoked')life.state.approved=false;
+    screen('Workspace',false);await tick();
+    if(outcome==='same'||outcome==='cancel'){
+      const panel=screen('ResourcePanel');
+      assert.deepEqual(panel.initial,form);
+      assert.equal(panel.file,outcome==='cancel'?undefined:file);
+      assert.equal(loads,2);
+    }else{
+      assert.equal(screen('ResourcePanel',false),undefined);
+      assert.equal(loads,1);
+      if(outcome==='different'){
+        screen('Workspace').onSelect('space');
+        screen('SpaceScreen').onOpen('resources');await tick();
+        assert.equal(screen('ResourcePanel').initial,undefined);
+        assert.equal(screen('ResourcePanel').file,undefined);
+      }
+    }
+  }
 });

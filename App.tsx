@@ -20,7 +20,7 @@ import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {SpaceScreen,type SpacePage} from './src/screens/space';
-import {ResourcePanel} from './src/navigation/ResourcePanel';
+import {ResourcePanel,type ResourceForm} from './src/navigation/ResourcePanel';
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
 import {payoutTestEnabled} from './src/api/proApi';
 import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
@@ -165,37 +165,59 @@ export default function App(){
   },[state,section,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
-  async function pickResource(){
-    const attempt=++picker.current;
+  const pendingResource=useRef<{owner:string;form:ResourceForm;resume:boolean} | undefined>(undefined);
+  const [restored,setRestored]=useState<{owner:string;form:ResourceForm}>();
+  async function pickResource(form:ResourceForm){
+    if(state.step!=='verified'||!state.approved||session.snapshot()!==state)return;
+    pendingResource.current={owner,form,resume:false};
+    const attempt=++mediaPicker.current;
     try{
       const result=await File.pickFileAsync({mimeTypes:attachmentTypes});
-      if(result.canceled||attempt!==picker.current)return;
+      if(result.canceled||attempt!==mediaPicker.current)return;
       describeAttachment(result.result);
       chooseResource({owner,file:result.result});
-    }catch{if(attempt===picker.current)setNotice('Vérifiez le format ou la taille du fichier.');}
+    }catch{if(attempt===mediaPicker.current)setNotice('Vérifiez le format ou la taille du fichier.');}
+    finally{
+      if(attempt===mediaPicker.current&&!pendingResource.current?.resume)pendingResource.current=undefined;
+    }
   }
-  const picker=useRef(0);
+  const picker=useRef(0),mediaPicker=useRef(0);
   async function attach(thread:string){
-    const attempt=++picker.current;
+    const attempt=++mediaPicker.current;
     setNotice('');
     try{
       const result=await File.pickFileAsync({mimeTypes:attachmentTypes});
-      if(result.canceled||attempt!==picker.current)return;
+      if(result.canceled||attempt!==mediaPicker.current)return;
       describeAttachment(result.result);
       setAttachment({owner,thread,file:result.result});
     }catch{
-      if(attempt===picker.current)setReasonCode('file');
+      if(attempt===mediaPicker.current)setReasonCode('file');
     }
   }
   const owner=state.step==='verified'?JSON.stringify(state.identity):'';
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
-    if(state.step!=='verified'&&state.step!=='locked'){
+    if(state.step!=='verified'||!state.approved){
+      setRoom(undefined);offerCall(undefined);failCall(undefined);setDrafts({});draftGroup({});
+      setRestored(undefined);
+    }
+    if(state.step==='locked'){
+      if(pendingResource.current)pendingResource.current.resume=true;
+      else chooseResource(undefined);
+      return;
+    }
+    if(state.step==='verified'&&(!state.approved||
+      (pendingResource.current&&pendingResource.current.owner!==owner))){
+      mediaPicker.current++;
+      pendingResource.current=undefined;chooseResource(undefined);setAttachment(undefined);
+    }
+    if(state.step!=='verified'){
+      pendingResource.current=undefined;
       show('home');chooseResource(undefined);setDrafts({});draftGroup({});setTab('day');confirmReceipt(false);setAttachment(undefined);
-      picker.current++;
+      mediaPicker.current++;picker.current++;
       setDraft(undefined);
     }
-  },[state.step]);
+  },[state.step,owner,state.step==='verified'&&state.approved]);
   async function pickDocument(){
     const attempt=++picker.current;
     setReasonCode('');confirmReceipt(false);
@@ -233,6 +255,7 @@ export default function App(){
       const active=value==='active';
       setVisible(active);
       if(!active){
+        if(pendingResource.current)pendingResource.current.resume=true;
         sequence.current++;
         offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});draftGroup({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);
         session.lock();
@@ -246,7 +269,8 @@ export default function App(){
     return ()=>{sub.remove();sequence.current++;session.lock();};
   },[]);
   function logout(){
-    picker.current++;
+    pendingResource.current=undefined;setRestored(undefined);chooseResource(undefined);setAttachment(undefined);
+    mediaPicker.current++;picker.current++;
     setDraft(undefined);
     setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
     setTab('day');setDrafts({});draftGroup({});setForgot(false);setRegistering(false);
@@ -258,6 +282,14 @@ export default function App(){
   const opened=useRef(false);
   useEffect(()=>{
     if(state.step!=='verified'||!state.approved){opened.current=false;return;}
+    const pending=pendingResource.current;
+    if(pending?.resume&&pending.owner===owner&&visible&&!busy){
+      pendingResource.current=undefined;
+      opened.current=true;
+      setRestored(pending);show('home');setTab('space');setPanel('resources');
+      void perform(session.openLibrary);
+      return;
+    }
     if(!busy&&!opened.current&&visible&&section==='home'&&tab==='day'){
       opened.current=true;
       void perform(session.openDay);
@@ -325,7 +357,7 @@ export default function App(){
   }
   function select(next:WorkspaceTab,detail?:number|'slots'){
     if(busy||room)return;
-    setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
+    setRestored(undefined);setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);opened.current=true;setTab(next);setNotice('');setReasonCode('');
     if(next==='day')void perform(session.openDay);
     if(next==='people')void perform(()=>session.openLinks());
     if(next==='messages')void perform(()=>session.openInbox());
@@ -701,7 +733,9 @@ export default function App(){
           archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}
           unpublish={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.unpublish(id),'Ressource remise en brouillon.');}}
           file={resourceFile?.owner===owner?resourceFile.file:undefined}
-          load={()=>void perform(session.openLibrary)} pick={()=>void pickResource()} remove={()=>chooseResource(undefined)}
+          initial={restored?.owner===owner?restored.form:undefined}
+          load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
+          remove={()=>{setRestored(undefined);chooseResource(undefined);}}
           save={async input=>{
             if(session.snapshot()!==state)return false;
             let saved=false;
