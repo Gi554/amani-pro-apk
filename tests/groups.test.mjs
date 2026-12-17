@@ -126,3 +126,12 @@ test('live group frames trigger scoped reads, never direct rendering or replays'
   assert.ok(socket.closed);
   assert.ok(calls.every(call=>call.method==='GET'));
 });
+test('a group report rechecks ownership and membership before sending',async()=>{
+  for(const allowed of [true,false]){
+    const current=allowed?live:{...live,conversation:{...channel,id:channelId}};
+    const {session,calls}=await discussion([200,[current]],[200,[link]],[200,message],[201,{report_id:1}]);
+    const attempt=session.reportMessage(channelId,message.id,'Contenu inapproprié');
+    if(allowed)await attempt;else await assert.rejects(attempt,/chat-access/);
+    assert.equal(calls.filter(c=>c.method==='POST').length,allowed?1:0);
+  }
+});

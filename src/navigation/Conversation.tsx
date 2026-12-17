@@ -6,6 +6,7 @@ import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
 import {AttachmentButton} from './AttachmentButton';
 import {VoicePlayer} from './VoicePlayer';
+import {requestReport} from './reportMessage';
 import {session} from './proRuntime';
 
 type Props={
@@ -24,7 +25,7 @@ export function Conversation({id,chat,live,busy,reason,draft,file,change,send,re
     try{void send(describeAttachment(file)).then(ok=>{if(ok)remove();});}
     catch{warn('file');}
   }
-  return <ConversationScreen chat={chat} busy={busy} live={live}
+  return <ConversationScreen onReport={ready?message=>requestReport(id,message):undefined} chat={chat} busy={busy} live={live}
     error={problem||reason?toChatError(problem||reason):undefined} onBack={back} onReload={reload}
     draft={draft} onChangeDraft={change} onSend={text=>void send(text).then(ok=>{if(ok)change('');})}
     file={file} onPickFile={pick} onRemoveFile={remove} onSendFile={sendFile}

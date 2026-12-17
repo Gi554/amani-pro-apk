@@ -180,6 +180,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     email='';
     registering=undefined;
     submitting=false;
+    reports.clear();
     clearing=serial(vault.clear);
     update({step:'locked'});
     try{await clearing;update({step:'login'});}
@@ -591,17 +592,49 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   async function audio(message:string,create:typeof import('./attachment').createAttachment,s:AbortSignal){
     return (await messageFile(message,'AUDIO',create,s)).bytes;
   }
-  async function resourceFile(id:number,load:typeof import('./attachment').downloadResource,s:AbortSignal){
-    if(state.step!=='verified'||!state.approved||!state.library)throw Error('denied');
-    const {identity,library}=state;
-    const row=library.rows.find(item=>item.id===id);
-    const allowed=()=>state.step==='verified'&&state.approved&&state.library===library&&
-      state.identity.userId===identity.userId&&foreground()&&!s.aborted;
-    if(!row?.active||row.linkHost||!allowed())throw Error('denied');
+  const reports=new Map<string,'unknown'|'sent'>();
+  function reportMessage(channel:string,id:string,reason:import('../api/proApi').ReportReason){
+    return run(async s=>{
+      if(state.step!=='verified'||!state.approved)throw Error('denied');
+      const {identity,chat,groups}=state;
+      const group=groups?.rows.find(row=>row.id===groups.thread?.id&&row.channel===channel&&!row.archived);
+      const personal=chat?.thread.id===channel?chat:undefined;
+      const target=(personal?.messages??(group?groups?.thread?.messages:undefined))?.find(item=>item.id===id&&!item.mine);
+      if(!target||(!personal&&(!group||identity.role!=='PROFESSIONAL')))throw Error('chat-access');
+      const key=identity.userId+'/'+channel+'/'+id;
+      const prior=reports.get(key);
+      if(prior)throw Error('report-'+prior);
+      const allowed=()=>state.step==='verified'&&state.approved&&state.identity===identity&&foreground()&&!s.aborted&&
+        (personal?state.chat===personal:state.groups===groups);
+      const access=await approvedAccess(identity,s,allowed);
+      let senders:number[]=[];
+      if(personal){
+        for(let page=1;page<=100;page++){
+          const links=await api.links(access,identity.profileId,page,s);
+          current(s);
+          if(links.rows.some(row=>!row.pending&&row.user===personal.thread.peer)){
+            senders=[personal.thread.peer];break;
+          }
+          if(!links.more)break;
+        }
+      }else if(group){
+        const fresh=await api.groups(access,identity.userId,identity.profileId,s);
+        senders=fresh.rows.find(row=>row.id===group.id&&row.channel===channel&&!row.archived)?.members??[];
+      }
+      if(!allowed()||!senders.length)throw Error('chat-access');
+      await api.reportMessage(access,identity.userId,channel,target,senders,reason,s,()=>{
+        if(!allowed())throw Error('chat-access');
+        reports.set(key,'unknown');
+      });
+      current(s);
+      reports.set(key,'sent');
+    });
+  }
+  async function approvedAccess(identity:Identity,s:AbortSignal,allowed:()=>boolean){
     const saved=JSON.parse((await serial(vault.read))??'null');
     if(!allowed()||!token(saved?.access)||saved.userId!==identity.userId||saved.profileId!==identity.profileId)
       throw Error('denied');
-    // Keep the current library mounted during this check. A full refresh replaces it.
+    // Keep the current screen mounted during this check. A full refresh replaces it.
     const profile=await api.profile(saved.access,s);
     if(!allowed())throw Error('denied');
     if(profile.status===401||profile.status===403){lock();throw Error('denied');}
@@ -611,7 +644,17 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       applicationOf(account,identity.role).status!=='approved'){
       lock();throw Error('denied');
     }
-    const file=await api.resourceFile(saved.access,identity.userId,row,s,(path,origin,signal)=>{
+    return saved.access;
+  }
+  async function resourceFile(id:number,load:typeof import('./attachment').downloadResource,s:AbortSignal){
+    if(state.step!=='verified'||!state.approved||!state.library)throw Error('denied');
+    const {identity,library}=state;
+    const row=library.rows.find(item=>item.id===id);
+    const allowed=()=>state.step==='verified'&&state.approved&&state.library===library&&
+      state.identity.userId===identity.userId&&foreground()&&!s.aborted;
+    if(!row?.active||row.linkHost||!allowed())throw Error('denied');
+    const access=await approvedAccess(identity,s,allowed);
+    const file=await api.resourceFile(access,identity.userId,row,s,(path,origin,signal)=>{
       if(!allowed())throw Error('denied');
       return load(path,origin,signal);
     });
@@ -1004,6 +1047,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

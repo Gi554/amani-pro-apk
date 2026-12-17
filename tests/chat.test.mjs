@@ -168,3 +168,30 @@ test('revoked access, mismatched content and a lock during download never open a
     assert.deepEqual([...bytes],[0,0]);
   }
 });
+test('reporting a received message sends only a reason, requires a receipt and never repeats',async()=>{
+  const reason='Harcèlement ou menace';
+  for(const [status,body,confirmed] of [[201,{report_id:7},true],[201,{},false],[201,{report_id:0},false],[500,{},false]]){
+    const {session,calls,stored}=await opened([200,message],[status,body]);
+    const first=session.reportMessage(id,message.id,reason);
+    await assert.rejects(session.reportMessage(id,message.id,reason),/busy/);
+    if(confirmed)await first;else await assert.rejects(first,/report-unknown/);
+    await assert.rejects(session.reportMessage(id,message.id,reason),confirmed?/report-sent/:/report-unknown/);
+    const posts=calls.filter(c=>c.method==='POST');
+    assert.equal(posts.length,1);
+    assert.ok(posts[0].path.endsWith('/messages/'+message.id+'/report/'));
+    assert.deepEqual(JSON.parse(posts[0].body),{reason});
+    assert.doesNotMatch(stored(),/report|menace|Bonjour/);
+    assert.equal(session.snapshot().chat.thread.id,id);
+  }
+});
+test('the selected message must still be received, belong to this conversation and match its displayed text',async()=>{
+  for(const change of [{sender_id:2},{sender_id:8},{conversation:message.id},{content:'Autre'},{id}]){
+    const {session,calls}=await opened([200,{...message,...change}]);
+    await assert.rejects(session.reportMessage(id,message.id,'Contenu inapproprié'),/chat-access/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+  const {session,calls}=await opened();
+  await assert.rejects(session.reportMessage(id,id,'Contenu inapproprié'),/chat-access/);
+  await assert.rejects(session.reportMessage(id,message.id,'texte libre'),/chat-access/);
+  assert.ok(calls.every(c=>c.method==='GET'));
+});
