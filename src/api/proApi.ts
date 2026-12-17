@@ -77,7 +77,7 @@ function preferencesOf(reply:Reply,user:number):NoticePreferences{
   }
   return choices;
 }
-export type Notices={items:{id:number;label:string;read:boolean;time:number}[];page:number;more:boolean};
+export type Notices={items:{target?:'messages'|'agenda'|'groups';id:number;label:string;read:boolean;time:number}[];page:number;more:boolean};
 export function videoHost(value:unknown){
   if(typeof value==='string')try{
     const url=new URL(value);
@@ -578,7 +578,11 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       for(const row of data.results){
         const time=instant(row?.created_at);
         if(!Number.isSafeInteger(row?.id)||row.id<1||time===null||row.recipient!==user||typeof row.is_read!=='boolean')continue;
-        items.push({id:row.id,time,read:row.is_read,label:labels.get(row.notification_type)??'Notification Amani'});
+        if(items.some(item=>item.id===row.id))continue;
+        const kind=row.notification_type;
+        const target=kind==='MESSAGE'?'messages':kind==='SUPPORT_GROUP_SESSION_STARTED'?'groups':
+          typeof kind==='string'&&labels.has(kind)&&kind.startsWith('APPOINTMENT_')?'agenda':undefined;
+        items.push({id:row.id,time,read:row.is_read,label:labels.get(kind)??'Notification Amani',target});
       }
       return {items,page,more:!!data.next};
     },
