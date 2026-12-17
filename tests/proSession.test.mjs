@@ -166,3 +166,47 @@ test('a lost response is not replayed and transport errors are sanitized',async(
   await assert.rejects(api.login(email,'fiction',new AbortController().signal),{message:'offline'});
   assert.equal(attempts,1);
 });
+
+test('reset uses its own code and cannot create or persist a session',async()=>{
+  const {session,calls,vault}=await setup([[200,{message:'ok'}],[200,{message:'ok',...pair}]]);
+  await session.forgot(' Demo@example.invalid ');
+  assert.deepEqual(session.snapshot(),{step:'recovery'});
+  await assert.rejects(session.verify('123456'),/denied/);
+  await assert.rejects(session.resend(),/denied/);
+  await session.reset('012345','fiction1','fiction1');
+  assert.equal(session.snapshot().step,'login');
+  assert.equal(vault.value,null);
+  assert.deepEqual(calls,[
+    ['/api/forgot-password/','POST',undefined,{email}],
+    ['/api/reset-password/','POST',undefined,{email,code:'012345',new_password:'fiction1'}]
+  ]);
+});
+
+test('invalid recovery input stays local and expired codes never succeed',async()=>{
+  const {session,calls,vault}=await setup([[200,{message:'ok'}],[400,{error:'expired'}]]);
+  await session.forgot(email);
+  await assert.rejects(session.reset('abc','fiction1','fiction1'),/reset-code/);
+  await assert.rejects(session.reset('123456','short','short'),/password/);
+  await assert.rejects(session.reset('123456','fiction1','fiction2'),/mismatch/);
+  assert.equal(calls.length,1);
+  await assert.rejects(session.reset('123456','fiction1','fiction1'),/reset-code/);
+  assert.equal(session.snapshot().step,'recovery');
+  assert.equal(vault.value,null);
+});
+test('ambiguous or throttled reset is never replayed and a late reply is ignored',async()=>{
+  for(const step of [[429,{}],[503,{}],[200,{}]]){
+    const {session,calls}=await setup([[200,{message:'ok'}],step]);
+    await session.forgot(email);
+    await assert.rejects(session.reset('123456','fiction1','fiction1'),/limited|unavailable/);
+    assert.equal(calls.length,2);
+    assert.equal(session.snapshot().step,'recovery');
+  }
+  const gate=Promise.withResolvers();
+  const {session}=await setup([[200,{message:'ok'}],gate.promise]);
+  await session.forgot(email);
+  const pending=session.reset('123456','fiction1','fiction1');
+  await session.logout();
+  gate.resolve([200,{message:'ok'}]);
+  await assert.rejects(pending,/cancelled/);
+  assert.equal(session.snapshot().step,'login');
+});

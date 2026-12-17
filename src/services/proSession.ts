@@ -4,7 +4,7 @@ type Role = 'PROFESSIONAL' | 'VOLUNTEER';
 type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
-type State = {step:'loading'|'login'|'locked'|'clear-failed'} | {step:'code'; purpose:Purpose}
+type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose}
   | {step:'verified'; identity:Identity; approved:boolean};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
@@ -73,6 +73,34 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       const saved=await serial(vault.read);
       current(s);
       update({step:saved===null?'login':'locked'});
+    });
+  }
+  function forgot(address:string){
+    return run(async s=>{
+      if(state.step!=='login')throw Error('denied');
+      const normalized=address.trim().toLowerCase();
+      if(!normalized)throw Error('email');
+      const reply=await api.forgot(normalized,s);
+      current(s);
+      checkStatus(reply,'email');
+      if(typeof reply.data.message!=='string'||!reply.data.message.trim()||reply.data.error)throw Error('unavailable');
+      email=normalized;
+      update({step:'recovery'});
+    });
+  }
+  function reset(input:string,password:string,confirmation:string){
+    return run(async s=>{
+      if(state.step!=='recovery'||!email)throw Error('denied');
+      const code=input.trim();
+      if(!/^\d{6}$/.test(code))throw Error('reset-code');
+      if(password.trim()!==password||Array.from(password).length<8)throw Error('password');
+      if(password!==confirmation)throw Error('mismatch');
+      const reply=await api.reset(email,code,password,s);
+      current(s);
+      checkStatus(reply,'reset-code');
+      if(typeof reply.data.message!=='string'||!reply.data.message.trim()||reply.data.error)throw Error('unavailable');
+      email='';
+      update({step:'login'});
     });
   }
   function login(address:string,password:string){
@@ -170,6 +198,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
