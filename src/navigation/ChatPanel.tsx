@@ -1,11 +1,12 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Button,Text,TextInput,View} from 'react-native';
 import type {Chat,Inbox} from '../api/proApi';
 
-type Props={inbox:Inbox|undefined;chat:Chat|undefined;busy:boolean;open:(page:number)=>void;read:(id:string,text?:string,done?:()=>void)=>void};
-export function ChatPanel({inbox,chat,busy,open,read}:Props){
+type Props={live:boolean;watch:(id:string)=>()=>void;inbox:Inbox|undefined;chat:Chat|undefined;busy:boolean;open:(page:number)=>void;read:(id:string,text?:string,done?:()=>void)=>void};
+export function ChatPanel({live,watch,inbox,chat,busy,open,read}:Props){
   const [drafts,set]=useState<Record<string,string>>({});
   const id=chat?.thread.id??'';
+  useEffect(()=>{if(id)return watch(id);},[id,watch]);
   const draft=drafts[id]??'';
   const button=(label:string,press:()=>void)=><Button title={label} disabled={busy} onPress={press} color="#174D43"/>;
   const time=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -21,6 +22,7 @@ export function ChatPanel({inbox,chat,busy,open,read}:Props){
     </>}
     {chat&&<>
       <Text accessibilityRole="header">{chat.label}</Text>
+      <Text accessibilityLiveRegion="polite">{live?'En direct':'Connexion en cours · actualisation manuelle disponible'}</Text>
       {button('Actualiser la conversation',()=>read(id))}
       {!chat.messages.length&&<Text>Aucun message.</Text>}
       {chat.messages.map(message=><View key={message.id}>
