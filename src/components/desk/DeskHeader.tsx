@@ -17,6 +17,7 @@ import {
   Envelope,
   Gathering,
   Ledger,
+  Key,
   Memo,
   Headphones,
   NameCard,
@@ -30,6 +31,8 @@ import {
 const objects = {
   /** Journée */
   cup: <Cup x={60} y={62} scale={0.95} rotate={-18} />,
+  /** Compte et confidentialité */
+  key: <Key x={64} y={64} scale={0.74} rotate={-28} />,
   /** Agenda */
   calendar: <Calendar x={62} y={72} scale={0.74} rotate={-10} />,
   /** Personnes suivies */
