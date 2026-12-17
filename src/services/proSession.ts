@@ -822,6 +822,13 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {library:{rows:[saved,...list.rows.filter(item=>item.id!==saved.id)]}};
     });
   }
+  function openGroupThread(id:number,text?:string){
+    return work(async(access,previous,s)=>{
+      const {userId,profileId,role}=previous.identity;
+      if(role!=='PROFESSIONAL'||!previous.groups)throw Error('group-check');
+      return {groups:await api.groupThread(access,userId,profileId,previous.groups,id,s,text)};
+    });
+  }
   function openGroups(input?:GroupChange){
     return work(async(access,previous,s)=>{
       const {userId,profileId,role}=previous.identity;
@@ -923,6 +930,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

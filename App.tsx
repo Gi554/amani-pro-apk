@@ -60,6 +60,7 @@ const errors:Record<string,string>={
   'resource-check':'Modification non confirmée. Rechargez Mes ressources avant de réessayer.',
   'draft-conflict':'Ressource modifiée ou indisponible. Rechargez vos ressources.',
   'draft-check':'Enregistrement incertain. Vérifiez les brouillons avant de réessayer.',
+  'group-message-check':'Envoi non confirmé. Rouvrez le groupe et vérifiez la discussion avant tout nouvel envoi.',
   'group-check':'Vérifiez la liste des groupes et leurs membres avant de réessayer.',
   'group-input':'Indiquez un titre et une capacité entière positive.',
   overlap:'Un créneau existe déjà sur cette période.',
@@ -576,6 +577,12 @@ export default function App(){
         {section==='home'&&<>
         {alertsEnabled&&tab==='space'&&state.approved&&button('Alertes attribuées',showAlerts)}
         {tab==='space'&&section==='home'&&state.approved&&state.identity.role==='PROFESSIONAL'&&<GroupsPanel busy={busy}
+          read={async(id,text)=>{
+            if(busy||session.snapshot()!==state)return false;
+            let sent=false;
+            await perform(async()=>{await session.openGroupThread(id,text);sent=true;});
+            return sent;
+          }}
           data={state.groups} open={()=>void perform(()=>session.openGroups())}
           save={input=>{if(session.snapshot()===state)void perform(()=>session.openGroups(input),'Groupe mis à jour.');}}/>}
         </>}

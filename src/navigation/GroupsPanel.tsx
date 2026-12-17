@@ -1,9 +1,10 @@
 import {useState} from 'react';
 import {Alert,Button,Text,TextInput,View} from 'react-native';
 import type {Groups,GroupChange} from '../api/proApi';
-type Props={data?:Groups;busy:boolean;open:()=>void;save:(input:GroupChange)=>void};
+type Props={read:(id:number,text?:string)=>Promise<boolean>;data?:Groups;busy:boolean;open:()=>void;save:(input:GroupChange)=>void};
 
-export function GroupsPanel({data,busy,open,save}:Props){
+export function GroupsPanel({data,busy,open,save,read}:Props){
+  const [drafts,change]=useState<Record<string,string>>({});
   const [title,name]=useState('');
   const [schedule,plan]=useState('');
   const [languages,speak]=useState('');
@@ -19,6 +20,30 @@ export function GroupsPanel({data,busy,open,save}:Props){
         <Text style={{fontSize:18}}>{row.title} · {row.archived?'Archivé':row.live?'En cours':'Hors séance'}</Text>
         <Text>{row.members.length} / {row.capacity} · {row.schedule} · {row.languages}</Text>
         {!row.archived&&<>
+          {row.channel&&button(data.thread?.id===row.id?'Actualiser la discussion':'Lire la discussion',()=>void read(row.id))}
+          {data.thread?.id===row.id&&row.channel&&<View style={{gap:8}}>
+            {!data.thread.messages.length&&<Text>Aucun message à afficher.</Text>}
+            {data.thread.messages.map(message=><View key={message.id}>
+              <Text>{message.author} · {new Date(message.time).toLocaleString('fr-FR')}</Text>
+              <Text style={{fontSize:17}}>{message.text}</Text>
+            </View>)}
+            {row.live&&row.members.length>0?<View style={{gap:6}}>
+              <Text>Visible par les {row.members.length} membres du groupe.</Text>
+              <TextInput multiline autoCorrect={false} editable={!busy} accessibilityLabel="Message au groupe"
+                value={drafts[row.channel]??''} placeholder="Écrire au groupe"
+                onChangeText={value=>change(old=>({...old,[row.channel!]:value}))}/>
+              {!!drafts[row.channel]?.trim()&&button('Envoyer au groupe',()=>{
+                const key=row.channel!;
+                const value=drafts[key]!;
+                Alert.alert('Envoyer à tout le groupe ?',row.title+' · '+row.members.length+' membre(s)',[
+                  {text:'Annuler',style:'cancel'},
+                  {text:'Envoyer',onPress:()=>void read(row.id,value).then(ok=>{
+                    if(ok)change(old=>old[key]===value?{...old,[key]:''}:old);
+                  })},
+                ]);
+              })}
+            </View>:<Text>Envoi disponible pendant une séance avec des participants.</Text>}
+          </View>}
           {button(row.live?'Terminer la séance':'Démarrer la séance',()=>confirm(row.title,
             row.live?'La séance de groupe sera terminée.':'Tous les membres seront prévenus du démarrage.',
             {id:row.id,action:row.live?'end':'start'}))}
