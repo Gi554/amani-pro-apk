@@ -2,6 +2,7 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
+import {DayPanel} from './src/navigation/DayPanel';
 import {AgendaPanel} from './src/navigation/AgendaPanel';
 import {ProfileEditor} from './src/navigation/ProfileEditor';
 import {File} from 'expo-file-system';
@@ -136,6 +137,14 @@ export default function App(){
   const button=(title:string,onPress:()=>void)=>
     <Button title={title} color="#174D43" disabled={busy} onPress={onPress}/>;
 
+  const opened=useRef(false);
+  useEffect(()=>{
+    if(state.step!=='verified'||!state.approved){opened.current=false;return;}
+    if(!busy&&!opened.current&&visible){
+      opened.current=true;
+      void perform(session.openDay);
+    }
+  },[state,busy,visible]);
   function auth(){
     if(state.step==='loading')return <OpeningScreen failed={!busy&&!!authError} onRetry={()=>void perform(session.restore)}/>;
     if(state.step==='clear-failed')return <SignOutFailedScreen retrying={busy} onRetry={logout}/>;
@@ -181,6 +190,7 @@ export default function App(){
       <Text style={styles.text}>Préversion · Utilisez uniquement un compte de test.</Text>
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
+        {state.approved&&<DayPanel day={state.day} busy={busy} refresh={()=>void perform(session.openDay)}/>}
         {state.approved&&<AgendaPanel agenda={state.agenda} busy={busy}
           choose={(id,page)=>void perform(()=>session.chooseSlot(id,page))}
           act={change=>{if(session.snapshot()===state)void perform(()=>session.changeMeeting(change),'Rendez-vous mis à jour.');}}

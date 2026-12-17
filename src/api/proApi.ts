@@ -74,7 +74,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       let data: Payload = {};
       try {
         const value: unknown = JSON.parse(text);
-        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations)\//.test(path))data={results:value,next:null};
+        if (Array.isArray(value)&&/^\/api\/(availability-slots|consultations|connections)\//.test(path))data={results:value,next:null};
         if (value && typeof value==='object' && !Array.isArray(value)) data=value as Payload;
       } catch { /* Keep the HTTP status. The caller validates mandatory fields. */ }
       return {status: response.status, data};
@@ -86,6 +86,28 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
     }
   }
   return {
+    async day(access:string,owner:number,s:AbortSignal){
+      const start=new Date();
+      start.setHours(0,0,0,0);
+      const tomorrow=new Date(start);
+      tomorrow.setDate(start.getDate()+1);
+      const query='?start='+start.toISOString()+'&end='+new Date(+tomorrow-1).toISOString();
+      const [calendar,pending]=await Promise.all([
+        request('/api/consultations/calendar/'+query,s,undefined,access),
+        request('/api/connections/?status=PENDING&is_active=true',s,undefined,access)
+      ].map(task=>task.catch(()=>({status:0,data:{} as Payload}))));
+      if(!calendar||!pending)throw Error('unavailable');
+      if([calendar.status,pending.status].some(status=>status===401||status===403))throw Error('denied');
+      const agenda=calendar.status===200&&Array.isArray(calendar.data.results)?
+        parseAgenda(calendar.data,'consultations',1,owner):null;
+      const entries=agenda?.entries.filter(row=>row.start!==null&&row.start>=+start&&row.start<+tomorrow&&
+        ['CONFIRMED','REQUESTED','IN_PROGRESS','SCHEDULED'].includes(row.code))??null;
+      const rows=pending.data.results;
+      const count=pending.status===200&&Array.isArray(rows)&&rows.every(row=>row?.professional_id===owner&&
+        row.is_active===true&&row.status==='PENDING')?rows.length:null;
+      return {until:+tomorrow,entries,partial:!!agenda&&(agenda.partial||agenda.next),
+        pending:count,more:!!pending.data.next};
+    },
     async changeMeeting(access:string,owner:number,original:Agenda,change:MeetingChange,s:AbortSignal){
       const row=original.entries.find(item=>item.id===change.id);
       if(original.kind!=='consultations'||!row||!['REQUESTED','SCHEDULED','CONFIRMED'].includes(row.code))
