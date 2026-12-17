@@ -6,6 +6,7 @@ export * from './desk/DeskHeader';
 export * from './desk/DeskPage';
 export * from './desk/DeskPicture';
 export * from './desk/DeskScene';
+export * from './desk/DeskTile';
 export * from './desk/ObjectPage';
 export * from './desk/RoleCard';
 export * from './feedback/AlertBand';

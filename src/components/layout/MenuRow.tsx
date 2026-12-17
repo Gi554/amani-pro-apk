@@ -10,9 +10,18 @@ export interface MenuRowProps {
   detail?: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Point mangue : quelque chose attend. À dire aussi dans `detail`. */
+  waiting?: boolean;
 }
 
-export function MenuRow({ icon, label, detail, onPress, disabled = false }: MenuRowProps) {
+export function MenuRow({
+  icon,
+  label,
+  detail,
+  onPress,
+  disabled = false,
+  waiting = false,
+}: MenuRowProps) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -41,6 +50,18 @@ export function MenuRow({ icon, label, detail, onPress, disabled = false }: Menu
           </ProText>
         ) : null}
       </View>
+      {waiting ? (
+        <View
+          style={{
+            width: spacing.sm,
+            height: spacing.sm,
+            borderRadius: spacing.sm,
+            borderWidth: 1,
+            borderColor: colors.waitOutline,
+            backgroundColor: colors.wait,
+          }}
+        />
+      ) : null}
       <Icon name="chevron" />
     </Pressable>
   );
