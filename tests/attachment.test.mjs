@@ -18,7 +18,7 @@ test('obtains a fresh link and downloads without credentials or redirects',async
   assert.equal('url' in file,false);
 });
 test('refuses a different conversation, unrelated routes, external origins or active content',async()=>{
-  for(const change of [{conversation:id},{file:'https://other.example/api/media/demo/file'},{file:'/api/private/'}]){
+  for(const change of [{conversation:id},{file:'https://other.example/api/media/demo/file'},{file:'/api/private/'},{file:'/media/contents/files/demo.pdf'}]){
     await assert.rejects(createAttachment(async()=>({status:200,data:{...row,...change}}),origin,()=>assert.fail())(thread,id,signal),/invalid/);
   }
   const loader=createAttachment(async()=>({status:200,data:row}),origin,async()=>new Response('demo',{headers:{'content-type':'text/html'}}));
