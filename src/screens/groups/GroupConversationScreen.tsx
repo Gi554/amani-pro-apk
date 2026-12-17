@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useHistoryWindow } from '../messages/useHistoryWindow';
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, ScrollView, StatusBar, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -70,12 +71,13 @@ export function GroupConversationScreen({
 
   const closed = error === 'chat-access' || error === 'denied';
   const open = closed ? undefined : received;
-  const messages = (open ?? []).map((message) => ({
+  const messages = useMemo(() => (open ?? []).map((message) => ({
     ...message,
     mine: message.mine === true,
     audio: false,
     body: message.text,
-  }));
+  })), [open]);
+  const { visible, showEarlier } = useHistoryWindow(messages, atEnd);
   const verdict = doubt && verdictOf(doubt.attempt, messages, !!open && open !== doubt.seen);
   const pending = doubt?.attempt.text === draft.trim();
   const held = verdict === 'unknown' || (verdict === 'found' && pending);
@@ -127,6 +129,7 @@ export function GroupConversationScreen({
       </View>
       <ScrollView
         ref={scroll}
+        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1, gap: spacing.sm, padding: spacing.md }}
         keyboardShouldPersistTaps="handled"
@@ -140,15 +143,18 @@ export function GroupConversationScreen({
           if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
         }}
       >
-        {open && onReport && messages.some(message => !message.mine) ? (
-          <ProText variant="caption" color="inkMuted" align="center">
-            Pour signaler un message reçu, appuyez longuement dessus.
-          </ProText>
-        ) : null}
+        <View collapsable={false}>
+          {showEarlier ? <Button label="Afficher les messages précédents" onPress={showEarlier} /> : null}
+          {open && onReport && visible.some(message => !message.mine) ? (
+            <ProText variant="caption" color="inkMuted" align="center">
+              Pour signaler un message reçu, appuyez longuement dessus.
+            </ProText>
+          ) : null}
+        </View>
         {open ? (
           messages.length ? (
-            byDay(messages).map(({ day, messages: list }) => (
-              <View key={day} style={{ gap: spacing.sm }}>
+            byDay(visible).map(({ day, messages: list }) => (
+              <Fragment key={day}>
                 <ProText
                   variant="caption"
                   color="inkMuted"
@@ -169,7 +175,7 @@ export function GroupConversationScreen({
                     {message.body}
                   </MessageBubble>
                 ))}
-              </View>
+              </Fragment>
             ))
           ) : (
             <View style={{ gap: spacing.md }}>

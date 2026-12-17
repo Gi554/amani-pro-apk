@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useHistoryWindow } from './useHistoryWindow';
+import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, ScrollView, StatusBar, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -107,6 +108,7 @@ export function ConversationScreen({
   const closed = error === 'chat-access' || error === 'denied';
   const open = closed ? undefined : chat;
   const messages = open?.messages ?? [];
+  const { visible, showEarlier } = useHistoryWindow(messages, atEnd);
   const verdict = doubt && verdictOf(doubt.attempt, messages, !!open && open !== doubt.chat);
   const recording = !!recorder && !['idle', 'error'].includes(recorder.state.phase);
   const mode: Attempt['kind'] = file ? 'file' : recording ? 'voice' : 'text';
@@ -170,6 +172,7 @@ export function ConversationScreen({
       </View>
       <ScrollView
         ref={scroll}
+        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1, gap: spacing.sm, padding: spacing.md }}
         keyboardShouldPersistTaps="handled"
@@ -183,14 +186,17 @@ export function ConversationScreen({
           if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
         }}
       >
-        {open && onReport && messages.some(message => !message.mine) ? (
-          <ProText variant="caption" color="inkMuted" align="center">
-            Pour signaler un message reçu, appuyez longuement dessus.
-          </ProText>
-        ) : null}
+        <View collapsable={false}>
+          {showEarlier ? <Button label="Afficher les messages précédents" onPress={showEarlier} /> : null}
+          {open && onReport && visible.some(message => !message.mine) ? (
+            <ProText variant="caption" color="inkMuted" align="center">
+              Pour signaler un message reçu, appuyez longuement dessus.
+            </ProText>
+          ) : null}
+        </View>
         {open ? (
           messages.length ? (
-            <Thread onReport={onReport} messages={messages} renderVoice={renderVoice} renderAttachment={renderAttachment} />
+            <Thread onReport={onReport} messages={visible} renderVoice={renderVoice} renderAttachment={renderAttachment} />
           ) : (
             <View style={{ gap: spacing.md }}>
               <DeskPicture scene="bubbles" />
@@ -297,7 +303,7 @@ interface ThreadProps {
 function Thread({ messages, renderVoice, renderAttachment, onReport }: ThreadProps) {
   const now = Date.now();
   return byDay(messages).map(({ day, messages: list }) => (
-    <View key={day} style={{ gap: spacing.sm }}>
+    <Fragment key={day}>
       <ProText
         variant="caption"
         color="inkMuted"
@@ -312,6 +318,6 @@ function Thread({ messages, renderVoice, renderAttachment, onReport }: ThreadPro
           {message.audio ? renderVoice(message) : message.attachment && renderAttachment ? renderAttachment(message) : message.body}
         </MessageBubble>
       ))}
-    </View>
+    </Fragment>
   ));
 }
