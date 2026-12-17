@@ -22,6 +22,7 @@ import { canWrite, type Group, type GroupMessage } from './groupRules';
 
 export interface GroupConversationScreenProps {
   group: Group;
+  onReport?: (id: string) => void;
   /** Objet de la dernière lecture, sans le recopier. `undefined` pendant l'ouverture. */
   messages?: readonly GroupMessage[];
   /** Les nouveaux messages arrivent seuls. Sinon, un bouton permet d'actualiser. */
@@ -43,6 +44,7 @@ const NEAR_END = 80;
 export function GroupConversationScreen({
   group,
   messages: received,
+  onReport,
   live = false,
   busy = false,
   error,
@@ -138,6 +140,11 @@ export function GroupConversationScreen({
           if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
         }}
       >
+        {open && onReport && messages.some(message => !message.mine) ? (
+          <ProText variant="caption" color="inkMuted" align="center">
+            Pour signaler un message reçu, appuyez longuement dessus.
+          </ProText>
+        ) : null}
         {open ? (
           messages.length ? (
             byDay(messages).map(({ day, messages: list }) => (
@@ -154,6 +161,7 @@ export function GroupConversationScreen({
                 {(list as typeof messages).map((message) => (
                   <MessageBubble
                     key={message.id}
+                    onReport={onReport && (() => onReport(message.id))}
                     mine={message.mine}
                     author={message.author}
                     time={clock(message.time)}

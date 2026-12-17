@@ -52,6 +52,7 @@ export interface ConversationScreenProps {
   /** Dessine un vocal reçu ou envoyé, avec `VoiceMessage`. */
   renderVoice: (message: ChatMessage) => ReactNode;
   renderAttachment?: (message: ChatMessage) => ReactNode;
+  onReport?: (id: string) => void;
   /** Absent si le micro n'est pas disponible. */
   recorder?: Recorder;
   /** Fichier choisi, pas encore envoyé. */
@@ -77,6 +78,7 @@ export function ConversationScreen({
   onReload,
   renderVoice,
   renderAttachment,
+  onReport,
   recorder,
   file,
   onPickFile,
@@ -181,9 +183,14 @@ export function ConversationScreen({
           if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
         }}
       >
+        {open && onReport && messages.some(message => !message.mine) ? (
+          <ProText variant="caption" color="inkMuted" align="center">
+            Pour signaler un message reçu, appuyez longuement dessus.
+          </ProText>
+        ) : null}
         {open ? (
           messages.length ? (
-            <Thread messages={messages} renderVoice={renderVoice} renderAttachment={renderAttachment} />
+            <Thread onReport={onReport} messages={messages} renderVoice={renderVoice} renderAttachment={renderAttachment} />
           ) : (
             <View style={{ gap: spacing.md }}>
               <DeskPicture scene="bubbles" />
@@ -284,9 +291,10 @@ interface ThreadProps {
   messages: readonly ChatMessage[];
   renderVoice: (message: ChatMessage) => ReactNode;
   renderAttachment?: (message: ChatMessage) => ReactNode;
+  onReport?: (id: string) => void;
 }
 
-function Thread({ messages, renderVoice, renderAttachment }: ThreadProps) {
+function Thread({ messages, renderVoice, renderAttachment, onReport }: ThreadProps) {
   const now = Date.now();
   return byDay(messages).map(({ day, messages: list }) => (
     <View key={day} style={{ gap: spacing.sm }}>
@@ -300,7 +308,7 @@ function Thread({ messages, renderVoice, renderAttachment }: ThreadProps) {
         {dayName(day, now)}
       </ProText>
       {list.map((message) => (
-        <MessageBubble key={message.id} mine={message.mine} time={clock(message.time)}>
+        <MessageBubble onReport={onReport && (() => onReport(message.id))} key={message.id} mine={message.mine} time={clock(message.time)}>
           {message.audio ? renderVoice(message) : message.attachment && renderAttachment ? renderAttachment(message) : message.body}
         </MessageBubble>
       ))}

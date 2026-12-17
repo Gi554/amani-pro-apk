@@ -9,6 +9,7 @@ export type Reply = {status: number; data: Payload};
 export type Upload={kind:'AUDIO'|'IMAGE'|'VIDEO'|'FILE';part:{uri:string;type:string;name:string}};
 export type Thread={label?:string;id:string;peer:number;unread:number|null};
 export type Inbox={threads:Thread[];page:number;more:boolean};
+export type ReportReason='Harcèlement ou menace'|'Contenu inapproprié';
 export type Chat={label:string;thread:Thread;messages:{id:string;mine:boolean;audio:boolean;attachment?:'IMAGE'|'FILE'|'VIDEO';body:string;time:number}[]};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 function privateThread(row:Payload,user:number):Thread|null{
@@ -275,6 +276,20 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         if(thread)threads.push(thread);
       }
       return {threads,page,more:!!reply.data.next};
+    },
+    async reportMessage(access:string,user:number,channel:string,target:Chat['messages'][number]|GroupThread['messages'][number],
+      senders:number[],reason:ReportReason,s:AbortSignal,beforeSend:()=>void){
+      if(!uuid(channel)||!uuid(target.id)||target.mine||!['Harcèlement ou menace','Contenu inapproprié'].includes(reason))
+        throw Error('chat-access');
+      const path='/api/messaging/messages/'+target.id+'/';
+      const {status,data}=await request(path,s,undefined,access);
+      const text='body' in target?target.body:target.text;
+      if(status!==200||data.id!==target.id||data.conversation!==channel||data.sender_id===user||
+        typeof data.sender_id!=='number'||!senders.includes(data.sender_id)||instant(data.created_at)!==target.time||
+        (data.type==='TEXT'?data.content!==text:text!=='Contenu multimédia')||s.aborted)throw Error('chat-access');
+      beforeSend();
+      const reply=await request(path+'report/',s,{reason},access).catch(()=>{throw Error('report-unknown');});
+      if(reply.status!==201||!valid(reply.data.report_id))throw Error('report-unknown');
     },
     async chat(access:string,user:number,thread:Thread,label:string,s:AbortSignal,body?:string|Upload):Promise<Chat>{
       const path='/api/messaging/conversations/'+thread.id+'/';

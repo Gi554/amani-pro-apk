@@ -2,6 +2,7 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
+import {requestReport} from './src/navigation/reportMessage';
 import {Conversation} from './src/navigation/Conversation';
 import {InboxScreen,toChatError} from './src/screens/messages';
 import type {Upload} from './src/api/proApi';
@@ -562,7 +563,7 @@ export default function App(){
     }
     if(groupsRoute.chat&&group.channel&&!group.archived){
       const key=group.channel;
-      return <GroupConversationScreen key={key} group={group} busy={busy} error={error}
+      return <GroupConversationScreen onReport={busy?undefined:message=>requestReport(key,message)} key={key} group={group} busy={busy} error={error}
         live={state.live} messages={data?.thread?.id===id?data.thread.messages:undefined}
         draft={groupDrafts[key]??''} onChangeDraft={value=>draftGroup(old=>({...old,[key]:value}))}
         onSend={read} onReload={()=>read()} onBack={()=>{
