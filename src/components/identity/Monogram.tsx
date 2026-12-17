@@ -10,6 +10,9 @@ export interface MonogramProps {
   size?: number;
 }
 
+/** À partir de cette taille, les initiales grandissent : appels. */
+const LARGE = 96;
+
 /** Pas de photo ni de visage : la personne suivie reste discrète. */
 export function Monogram({ pseudonym, size = sizes.monogram }: MonogramProps) {
   const { colors } = useTheme();
@@ -22,16 +25,20 @@ export function Monogram({ pseudonym, size = sizes.monogram }: MonogramProps) {
         height: size,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: radii.button,
+        borderRadius: size >= LARGE ? radii.page : radii.button,
         backgroundColor: colors.tint,
       }}
     >
       {text ? (
-        <ProText variant="bodyStrong" color="onTint" maxFontSizeMultiplier={1.1}>
+        <ProText
+          variant={size >= LARGE ? 'alert' : 'bodyStrong'}
+          color="onTint"
+          maxFontSizeMultiplier={1.1}
+        >
           {text}
         </ProText>
       ) : (
-        <Icon name="person" color={colors.onTint} />
+        <Icon name="person" size={size >= LARGE ? 48 : sizes.icon} color={colors.onTint} />
       )}
     </View>
   );
