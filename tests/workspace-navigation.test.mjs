@@ -10,15 +10,16 @@ const {outputText}=ts.transpileModule(source,{compilerOptions:{
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Exercise the real route callbacks with in-memory hooks and no native or network access.
-function app(overrides={},alertsEnabled=false){
+function app(overrides={},alertsEnabled=false,payoutTestEnabled=false){
   let cursor=0;
   const state={step:'verified',approved:true,identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={};
   const session={snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
+  for(const method of ['openEarnings','openWithdrawals','submitWithdrawal'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},AppState:{currentState:'active'},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:()=>{},useRef:v=>memory[cursor++]??={current:v},
     useState:v=>{
@@ -84,4 +85,23 @@ test('the alert entry stays hidden by default and reading a detail never accepts
   assert.equal(screen('AlertScreen').onWrite,undefined);
   screen('AlertScreen').onCheck();await tick();
   assert.deepEqual(calls,[7]);
+});
+
+test('test payouts require review and an uncertain request opens the history without repeating the post',async()=>{
+  let sent=0;
+  const screen=app({
+    openEarnings(){this.snapshot().earnings={wallet:{currency:'XOF',available:'2500'}};},
+    submitWithdrawal(){sent++;this.snapshot().payout='unknown';},
+    openWithdrawals(page){this.snapshot().withdrawals={rows:[],page};},
+  },false,true);
+  screen('Workspace').onSelect('space');
+  screen('Mes revenus').onPress();await tick();
+  screen('EarningsScreen').onWithdraw();
+  assert.equal(screen('WithdrawScreen').available,'2500');
+  assert.equal(sent,0);
+  screen('WithdrawScreen').onSubmit({amount:'100',network:'MTN',number:'0100000012'});await tick();
+  assert.equal(screen('WithdrawScreen').result,'unknown');
+  screen('WithdrawScreen').onOpenHistory();await tick();
+  assert.equal(screen('WithdrawalsScreen').unconfirmed,true);
+  assert.equal(sent,1);
 });

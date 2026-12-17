@@ -21,7 +21,8 @@ type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:Agenda
 import {NoticesPanel} from './src/navigation/NoticesPanel';
 import {ResourcePanel} from './src/navigation/ResourcePanel';
 import {GroupsPanel} from './src/navigation/GroupsPanel';
-import {EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
+import {payoutTestEnabled} from './src/api/proApi';
+import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceError,type Operation} from './src/screens/finance';
 import {FinancePage} from './src/screens/finance/FinancePage';
 import {ClaimForm} from './src/navigation/ClaimForm';
 import {PricingPanel} from './src/navigation/PricingPanel';
@@ -122,7 +123,7 @@ export default function App(){
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
   const [desk,setDesk]=useState<'list'|DistressAlert>();
   const [accepting,setAccepting]=useState(false);
-  const [finance,setFinance]=useState<'earnings'|'claims'|Operation>();
+  const [finance,setFinance]=useState<'earnings'|'claims'|'history'|{available:string}|Operation>();
   const [room,setRoom]=useState<Room>();
   const [offer,offerCall]=useState<Invitation>();
   const [answering,answer]=useState<'accept'|'reject'>();
@@ -437,20 +438,34 @@ export default function App(){
         });
       }:undefined}/>;
   }
-  function showFinance(screen:'earnings'|'claims',page=1){
+  function showFinance(screen:'earnings'|'claims'|'history',page=1){
     if(busy)return;
     setFinance(screen);
-    void perform(()=>screen==='claims'?session.openDisputes(page):session.openEarnings(page));
+    void perform(()=>screen==='history'?session.openWithdrawals(page):screen==='claims'?session.openDisputes(page):session.openEarnings(page));
   }
   function financeDetail(){
     if(!finance||state.step!=='verified'||!state.approved)return null;
     const back=()=>{if(!busy){setFinance(undefined);setNotice('');setReasonCode('');}};
     const props={onBack:back,refreshing:busy,error:reasonCode?toFinanceError(reasonCode):undefined};
+    const income=()=>showFinance('earnings');
+    const history=()=>showFinance('history');
+    if(finance==='history')return <WithdrawalsScreen {...props} withdrawals={state.withdrawals}
+      unconfirmed={state.payout==='unknown'} onOpenPage={page=>showFinance('history',page)} onBack={income}/>;
+    const wallet=state.earnings?.wallet;
     if(finance==='claims')return <ClaimsScreen {...props} claims={state.disputes}
       onOpenPage={page=>showFinance('claims',page)}/>;
     if(finance==='earnings')return <EarningsScreen {...props} earnings={state.earnings}
+      onWithdraw={payoutTestEnabled&&wallet?.currency==='XOF'?()=>{if(!busy)setFinance({available:wallet.available});}:undefined}
+      onOpenWithdrawals={payoutTestEnabled?history:undefined}
       onOpenClaims={()=>showFinance('claims')} onOpenPage={page=>showFinance('earnings',page)}
       onClaim={row=>{if(!busy&&session.snapshot()===state)setFinance(row);}}/>;
+    if('available' in finance)return <WithdrawScreen available={finance.available} currency="XOF"
+      result={state.payout} sending={busy} onBack={income} onOpenHistory={history}
+      error={!reasonCode?undefined:reasonCode==='limited'||reasonCode==='denied'||reasonCode==='payout-refused'?reasonCode:'offline'}
+      onSubmit={request=>{
+        if(!busy&&payoutTestEnabled&&!state.payout&&session.snapshot()===state)
+          void perform(()=>session.submitWithdrawal(request));
+      }}/>;
     const cancel=()=>{if(!busy)setFinance('earnings');};
     return <FinancePage title="Nouvelle réclamation" heading="Mes revenus" object="notebook"
       summary={finance.purpose+' · '+finance.gross+' '+finance.currency} refreshing={false} onRefresh={()=>{}} onBack={cancel}>

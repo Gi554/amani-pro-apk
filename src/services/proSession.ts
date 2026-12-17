@@ -7,7 +7,7 @@ type Identity = {userId:number; profileId:number; role:Role};
 type Pair = {access:string; refresh:string};
 type Purpose = 'LOGIN_2FA' | 'ACCOUNT_VERIFICATION';
 type State = {step:'loading'|'login'|'locked'|'clear-failed'|'recovery'} | {step:'code'; purpose:Purpose; uncertain?:boolean}
-  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; retryChat?:Chat['thread']; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; claimReceipt?:string; earnings?:Earnings; notices?:Notices; library?:Library; groups?:Groups; shared?:{id:number;file:Awaited<ReturnType<ReturnType<typeof createProApi>['shared']>>}; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
+  | {step:'verified'; identity:Identity; approved:boolean; application:Application; pricing?:Pricing; presentation?:Presentation; live?:boolean; chat?:Chat; retryChat?:Chat['thread']; inbox?:Inbox; alerts?:AlertDesk; disputes?:Awaited<ReturnType<ReturnType<typeof createProApi>['disputes']>>; withdrawals?:import('../screens/finance/withdrawalRules').Withdrawals; payout?:'recorded'|'unknown'; claimReceipt?:string; earnings?:Earnings; notices?:Notices; library?:Library; groups?:Groups; shared?:{id:number;file:Awaited<ReturnType<ReturnType<typeof createProApi>['shared']>>}; links?:Links; agenda?:Agenda; day?:Awaited<ReturnType<ReturnType<typeof createProApi>['day']>>};
 type Vault = {read:()=>Promise<string|null>; write:(value:string)=>Promise<void>; clear:()=>Promise<void>};
 const token = (v:unknown):v is string => typeof v==='string' && !!v && !/\s/.test(v);
 const id = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -480,7 +480,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     });
   }
   type Workspace=Extract<State,{step:'verified'}>;
-  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'claimReceipt'|'disputes'|'earnings'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'shared'|'links'|'chat'|'inbox'>>>,retryId?:string){
+  function work(job:(access:string,previous:Workspace,s:AbortSignal)=>Promise<Partial<Pick<Workspace,'withdrawals'|'payout'|'claimReceipt'|'disputes'|'earnings'|'notices'|'library'|'groups'|'agenda'|'alerts'|'day'|'shared'|'links'|'chat'|'inbox'>>>,retryId?:string){
     return run(async s=>{
       if(state.step!=='verified'||!state.approved)throw Error('denied');
       const previous=state;
@@ -700,6 +700,24 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
         state.identity.userId===userId&&state.identity.profileId===profileId;
       ready(room,api.callTransport(access,active));
       return {};
+    });
+  }
+  function openWithdrawals(page=1){
+    return work(async(access,previous,s)=>({
+      withdrawals:await api.withdrawals(access,page,s),payout:previous.payout
+    }));
+  }
+  function submitWithdrawal(input:import('../screens/finance/withdrawalRules').WithdrawalRequest){
+    return work(async(access,previous,s)=>{
+      const wallet=previous.earnings?.wallet;
+      if(!wallet||previous.payout)throw Error('payout-refused');
+      try{return {payout:await api.submitWithdrawal(access,input,wallet,s)};}
+      catch(error){
+        current(s);
+        if(error instanceof Error&&error.message!=='denied'&&state.step==='verified'&&state.approved)
+          update({...state,earnings:previous.earnings});
+        throw error;
+      }
     });
   }
   function fileClaim(input:Claim){
@@ -944,6 +962,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openEarnings,openEntry,audio,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

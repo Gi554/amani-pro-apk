@@ -93,3 +93,40 @@ test('zero cannot fall back to the full net amount on the server',async()=>{
   await assert.rejects(session.fileClaim({...claim,amount:'0'}),/claim-invalid/);
   assert.ok(calls.every(c=>c.method==='GET'));
 });
+
+const wallet={...stats.wallet,available:'7500.00'};
+const payout={amount:'1500',number:'0100000012',network:'MTN'};
+const requestRow={id:8,momo_number:payout.number,momo_network:payout.network,currency:'XOF',amount:'1500.00',
+  status:'REQUESTED',created_at:'2026-12-12T02:00:00Z'};
+async function funded(...steps){
+  const ctx=await setup(profile,[200,profile],[200,{...stats,wallet}],[200,[]],[200,profile],...steps);
+  await ctx.session.openEarnings();
+  return ctx;
+}
+test('test withdrawal is rechecked and recorded only after matching receipt, history retains two digits',async()=>{
+  const {session,calls,stored}=await funded([200,wallet],[201,requestRow],[200,profile],[200,{results:[requestRow]}]);
+  await session.submitWithdrawal(payout);
+  assert.equal(session.snapshot().payout,'recorded');
+  assert.deepEqual(JSON.parse(calls.at(-1).body),{amount:'1500',momo_number:payout.number,momo_network:'MTN'});
+  assert.ok(calls.at(-1).path.endsWith('/api/pro/payouts/'));
+  await session.openWithdrawals();
+  assert.equal(session.snapshot().withdrawals.rows[0].number,'12');
+  assert.equal(session.snapshot().withdrawals.rows[0].status,'REQUESTED');
+  assert.ok(!(stored()+JSON.stringify(session.snapshot())).includes(payout.number));
+});
+test('invalid input and falling balance block a withdrawal',async()=>{
+  for(const change of [{amount:'0'},{amount:'1500.5'},{number:'01'},{network:'x'},{}]){
+    const {session,calls}=await funded([200,{...wallet,available:1}]);
+    await assert.rejects(session.submitWithdrawal({...payout,...change}),/payout-refused/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+test('unknown or mismatched withdrawal response never triggers a second submission',async()=>{
+  for(const reply of [[502,{}],[201,{...requestRow,amount:2}],[201,{...requestRow,status:'PAID'}]]){
+    const {session,calls}=await funded([200,wallet],reply,[200,profile]);
+    await session.submitWithdrawal(payout);
+    assert.equal(session.snapshot().payout,'unknown');
+    await assert.rejects(session.submitWithdrawal(payout),/payout-refused/);
+    assert.equal(calls.filter(c=>c.method==='POST').length,1);
+  }
+});
