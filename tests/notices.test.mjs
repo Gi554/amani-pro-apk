@@ -60,3 +60,36 @@ test('foreground notifications signal only arrival, socket closed on lock',async
   session.lock();
   assert.ok(socket.closed);
 });
+const preferences={user:2,in_app_enabled:true,appointment_notifications_enabled:true,
+  appointment_updates_enabled:true,appointment_reminders_enabled:true,message_notifications_enabled:true};
+test('only the selected setting is patched and its stored value must be confirmed',async()=>{
+  const next={...preferences,message_notifications_enabled:false};
+  const {session,calls}=await setup(profile,[200,profile],[200,preferences],[200,profile],[200,preferences],[200,next],[200,next]);
+  await session.noticePreferences();
+  assert.equal(session.snapshot().preferences.messages,true);
+  await session.noticePreferences('messages');
+  assert.equal(session.snapshot().preferences.messages,false);
+  assert.deepEqual(calls.slice(-3).map(c=>c.method),['GET','PATCH','GET']);
+  assert.deepEqual(JSON.parse(calls.at(-2).body),{message_notifications_enabled:false});
+  assert.ok(calls.slice(-3).every(c=>c.path.endsWith('/notifications/preferences/')));
+  session.lock();
+  assert.equal(session.snapshot().preferences,undefined);
+});
+test('stale, disabled or foreign settings cannot be edited',async()=>{
+  for(const changed of [{user:3},{in_app_enabled:false},{appointment_updates_enabled:false},{message_notifications_enabled:null}]){
+    const {session,calls}=await setup(profile,[200,profile],[200,preferences],[200,profile],[200,{...preferences,...changed}]);
+    await session.noticePreferences();
+    await assert.rejects(session.noticePreferences('reminders'));
+    assert.equal(calls.filter(c=>c.method==='PATCH').length,0);
+    if(changed.user)assert.equal(session.snapshot().step,'locked');
+  }
+});
+test('an uncertain write is never replayed and a stale response is not shown as success',async()=>{
+  for(const replies of [[],[[200,{...preferences,appointment_reminders_enabled:false}],[200,preferences]]]){
+    const {session,calls}=await setup(profile,[200,profile],[200,preferences],[200,profile],[200,preferences],...replies);
+    await session.noticePreferences();
+    await assert.rejects(session.noticePreferences('reminders'),/notice-settings/);
+    assert.equal(calls.filter(c=>c.method==='PATCH').length,1);
+    assert.equal(session.snapshot().preferences,undefined);
+  }
+});

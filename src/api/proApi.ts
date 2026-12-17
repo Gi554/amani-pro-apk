@@ -59,6 +59,24 @@ function balance(data:Payload|undefined):Wallet|null{
   return available&&pending&&requested&&withdrawn&&total?
     {available,pending,requested,withdrawn,total,currency:data.currency}:null;
 }
+const preferenceFields={
+  appointments:'appointment_notifications_enabled',updates:'appointment_updates_enabled',
+  reminders:'appointment_reminders_enabled',messages:'message_notifications_enabled'
+} as const;
+export type NoticeChoice=keyof typeof preferenceFields;
+export type NoticePreferences=Record<NoticeChoice,boolean>&{inApp:boolean};
+function preferencesOf(reply:Reply,user:number):NoticePreferences{
+  const {data,status}=reply;
+  if(status===401||status===403||status===200&&data.user!==user)throw Error('denied');
+  if(status!==200||typeof data.in_app_enabled!=='boolean')throw Error('notice-settings');
+  const choices={inApp:data.in_app_enabled} as NoticePreferences;
+  for(const key of Object.keys(preferenceFields) as NoticeChoice[]){
+    const value=data[preferenceFields[key]];
+    if(typeof value!=='boolean')throw Error('notice-settings');
+    choices[key]=value;
+  }
+  return choices;
+}
 export type Notices={items:{id:number;label:string;read:boolean;time:number}[];page:number;more:boolean};
 export function videoHost(value:unknown){
   if(typeof value==='string')try{
@@ -517,6 +535,27 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
           purpose:op.purpose==='CONSULTATION'?'Consultation':op.purpose==='CHAT_UNLOCK'?'Messagerie':'Autre'});
       }
       return {summary,wallet,page,rows:available?rows:null,more:available&&!!ops.data.next,partial};
+    },
+    async noticePreferences(access:string,user:number,s:AbortSignal,change?:{base:NoticePreferences;key:NoticeChoice}){
+      const path='/api/notifications/preferences/';
+      const load=async()=>preferencesOf(await request(path,s,undefined,access),user);
+      const current=await load();
+      if(!change)return current;
+      const {base,key}=change;
+      if(!Object.prototype.hasOwnProperty.call(preferenceFields,key)||!current.inApp||
+        ((key==='updates'||key==='reminders')&&!current.appointments)||
+        JSON.stringify(current)!==JSON.stringify(base))throw Error('notice-settings');
+      const next=!current[key];
+      try{
+        const reply=await request(path,s,{[preferenceFields[key]]:next},access,'PATCH');
+        if(preferencesOf(reply,user)[key]!==next)throw Error('notice-settings');
+        const saved=await load();
+        if(saved[key]!==next)throw Error('notice-settings');
+        return saved;
+      }catch(error){
+        if(error instanceof Error&&error.message==='denied')throw error;
+        throw Error('notice-settings');
+      }
     },
     async notices(access:string,user:number,page:number,s:AbortSignal,read?:number):Promise<Notices>{
       if(!Number.isSafeInteger(page)||page<1)throw Error('unavailable');

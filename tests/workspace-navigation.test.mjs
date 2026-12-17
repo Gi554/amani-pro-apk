@@ -240,3 +240,14 @@ test('pricing forwards the displayed base for both roles and reloads without a s
     assert.ok(screen('SpaceScreen'));
   }
 });
+test('notification settings open explicitly and return to a fresh inbox',async()=>{
+  const calls=[];
+  const screen=app({openNotices:async()=>{calls.push('inbox')},noticePreferences:async key=>{calls.push(key)}});
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('notices');await tick();
+  screen('Réglages des notifications').onPress();await tick();
+  screen('NoticeSettings').open('messages');await tick();
+  screen('NoticeSettings').onBack();await tick();
+  assert.ok(screen('NoticesPanel'));
+  assert.deepEqual(calls,['inbox',undefined,'messages','inbox']);
+});
