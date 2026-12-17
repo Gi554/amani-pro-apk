@@ -27,7 +27,7 @@ import {WithdrawScreen,WithdrawalsScreen,EarningsScreen,ClaimsScreen,toFinanceEr
 import {FinancePage} from './src/screens/finance/FinancePage';
 import {ClaimForm} from './src/navigation/ClaimForm';
 import {PricingPanel} from './src/navigation/PricingPanel';
-import {ProfileEditor} from './src/navigation/ProfileEditor';
+import {ProfileScreen,toProfileError,type Profile} from './src/screens/profile';
 import {File} from 'expo-file-system';
 import {evidencePart,evidenceTypes} from './src/services/registration';
 import {RegistrationForm} from './src/navigation/RegistrationForm';
@@ -149,9 +149,12 @@ export default function App(){
     setReasonCode('');setNotice('');confirmReceipt(false);
     show(next);
   }
+  const [savingProfile,holdProfile]=useState<{owner:string;profile:Profile}>();
+  const profilePage=state.step==='verified'&&!!state.presentation&&
+    (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -162,7 +165,7 @@ export default function App(){
       return true;
     });
     return ()=>back.remove();
-  },[state,section,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
+  },[state,section,profilePage,busy,room,tab,panel,editor,person,thread,finance,desk,groupsRoute]);
   const [attachment,setAttachment]=useState<{owner:string;thread:string;file:File}>();
   const [resourceFile,chooseResource]=useState<{owner:string;file:File}>();
   const pendingResource=useRef<{owner:string;form:ResourceForm;resume:boolean} | undefined>(undefined);
@@ -198,6 +201,7 @@ export default function App(){
   // Android can lock the session while its system file picker is open.
   useEffect(()=>{
     if(state.step!=='verified'||!state.approved){
+      if(state.step!=='verified')holdProfile(undefined);
       setRoom(undefined);offerCall(undefined);failCall(undefined);setDrafts({});draftGroup({});
       setRestored(undefined);
     }
@@ -690,7 +694,20 @@ export default function App(){
     {workspace&&visible&&!room&&finance&&financeDetail()}
     {workspace&&visible&&!room&&desk&&alertDetail()}
     {workspace&&visible&&!room&&groupsRoute&&groupPage()}
-    {workspace&&visible&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {visible&&profilePage&&state.step==='verified'&&state.presentation&&!room&&
+      <ProfileScreen role={state.identity.role} busy={busy} error={reasonCode?toProfileError(reasonCode):undefined}
+        heading={section==='profile'?'Mon dossier':'Espace'}
+        profile={savingProfile?.owner===owner?savingProfile.profile:state.presentation}
+        onBack={()=>{if(!busy){if(section==='profile')navigate('application');else select('space');}}}
+        onReload={()=>{if(!busy)void perform(session.refresh);}}
+        onSave={(base,next)=>{
+          if(busy||session.snapshot()!==state||!state.presentation)return;
+          // Keep the intermediate session refresh from being mistaken for the result of the edit.
+          holdProfile({owner,profile:state.presentation});
+          void perform(()=>session.savePresentation({...base,languages:[...base.languages]},
+            {...next,languages:[...next.languages]})).finally(()=>holdProfile(undefined));
+        }}/>}
+    {workspace&&visible&&!profilePage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -722,12 +739,6 @@ export default function App(){
       <View style={styles.section}>
         <Text style={styles.title}>{state.identity.role==='VOLUNTEER'?'Référent spirituel':'Professionnel'}</Text>
         {section==='profile'?button('Retour au dossier',()=>navigate('application')):button('Retour à mon espace',()=>select('space'))}
-        {(panel==='profile'||section==='profile')&&state.presentation&&<ProfileEditor profile={state.presentation}
-          professional={state.identity.role==='PROFESSIONAL'} busy={busy}
-          submit={(base,next,done)=>void perform(async()=>{
-            await session.savePresentation(base,next);
-            done();
-          },'Présentation enregistrée.')}/>}
         {panel==='notices'&&section==='home'&&state.approved&&<NoticesPanel data={state.notices} busy={busy} open={notifications}/>}
         {panel==='resources'&&section==='home'&&state.approved&&<ResourcePanel busy={busy} data={state.library}
           archive={id=>{if(!busy&&session.snapshot()===state)void perform(()=>session.archiveResource(id),'Brouillon archivé.');}}

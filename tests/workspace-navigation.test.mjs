@@ -14,13 +14,13 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   let cursor=0;
   const state={step:'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={},effects=[];
-  if(life)life.state=state;
+  if(life){life.state=state;state.presentation=life.presentation;}
   const session={watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:()=>{state.claimReceipt='DIS-1';},...overrides};
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
@@ -194,4 +194,26 @@ test('system picker restores the form only to the same approved owner after unlo
       }
     }
   }
+});
+test('profile returns to its source and forwards a conflict without discarding edits',async()=>{
+  const presentation={bio:'Test',country:'Bénin',specialty:'Démo',languages:['fr'],years_of_experience:3};
+  const calls=[];
+  const screen=app({savePresentation:async(base,next)=>{calls.push({base,next});throw Error('conflict')}},
+    false,false,{presentation});
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('profile');
+  const editor=screen('ProfileScreen');
+  assert.equal(editor.profile,presentation);
+  assert.equal(editor.heading,'Espace');
+  const next={...presentation,languages:['fr','en']};
+  editor.onSave(presentation,next);await tick();
+  assert.deepEqual(calls,[{base:presentation,next}]);
+  assert.equal(screen('ProfileScreen').error,'conflict');
+  screen('ProfileScreen').onBack();
+  screen('SpaceScreen').onOpen('application');
+  screen('ApplicationScreen').onOpenProfile();
+  assert.equal(screen('ProfileScreen').heading,'Mon dossier');
+  screen('ProfileScreen').onBack();
+  assert.ok(screen('ApplicationScreen'));
 });
