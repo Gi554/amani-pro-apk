@@ -1,8 +1,9 @@
 import type {WithdrawalRequest,Withdrawals,Withdrawal} from '../screens/finance/withdrawalRules';
-const origin = 'https://api-test.amanibj.com';
+import deployment from '../../deployment.cjs';
+const origin = deployment.apiOrigin;
 // Enable only after the storage access checks in the release checklist pass.
-export const resourceUploadsEnabled=false;
-export const payoutTestEnabled=origin==='https://api-test.amanibj.com';
+export const resourceUploadsEnabled=deployment.uploads;
+export const payoutTestEnabled=deployment.testOnly&&deployment.testPayouts;
 import type {HistoryPage,HistoryEntry,HistoryFilter} from '../screens/history/historyRules';
 import type {MonthActivity,YearActivity} from '../screens/activity/activityRules';
 type Payload = Record<string, unknown>;

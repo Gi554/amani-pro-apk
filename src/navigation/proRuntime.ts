@@ -4,7 +4,8 @@ import {AppState} from 'react-native';
 import {createProApi} from '../api/proApi';
 import {createProSession} from '../services/proSession';
 
-const key='amani.pro.preview.session.v1';
+import deployment from '../../deployment.cjs';
+const key=deployment.sessionKey;
 export const session=createProSession(createProApi(),{
   read:()=>SecureStore.getItemAsync(key),
   write:value=>SecureStore.setItemAsync(key,value),

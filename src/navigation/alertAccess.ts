@@ -1,2 +1,3 @@
 // Keep disabled until the response protocol and wording have been validated (#10).
-export const alertsEnabled:boolean=false;
+import deployment from '../../deployment.cjs';
+export const alertsEnabled:boolean=deployment.distressAlerts;
