@@ -93,6 +93,7 @@ export function createCalls(get:Get,post:Post,cancel?:(id:string)=>Promise<void>
   }
   async function detail(id:string,abort?:AbortSignal){
     const reply=await get(root+'call_detail/'+uuid(id)+'/',abort);
+    if([401,403,404,410].includes(reply.status))throw Error('call-closed');
     if(reply.status!==200)throw Error('call-unavailable');
     return call(reply.data,id);
   }

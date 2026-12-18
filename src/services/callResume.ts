@@ -4,6 +4,15 @@ type Calls=ReturnType<typeof createCalls>;
 type Call=Awaited<ReturnType<Calls['detail']>>;
 type Result='resumed'|'closed'|'offline'|'cancelled';
 
+export function sameCall(call:Call,current:Call){
+  return current.id===call.id&&current.media===call.media&&!!call.caller&&!!call.receiver&&
+    current.caller===call.caller&&current.receiver===call.receiver&&current.consultationId===call.consultationId;
+}
+
+export function lostAccess(error:unknown){
+  return error instanceof Error&&['call-closed','invalid-call','invalid-call-id','denied'].includes(error.message);
+}
+
 export function callResume(detail:Calls['detail'],connected:()=>boolean,listen:(enabled:boolean)=>void){
   let paused=false;
   let stopped=false;
@@ -29,9 +38,7 @@ export function callResume(detail:Calls['detail'],connected:()=>boolean,listen:(
     try{
       const current=await detail(call.id,c.signal);
       if(c.signal.aborted||!foreground())return 'cancelled';
-      if(current.id!==call.id||current.status!=='active'||current.media!==call.media||
-        !call.caller||!call.receiver||current.caller!==call.caller||current.receiver!==call.receiver||
-        current.consultationId!==call.consultationId){
+      if(current.status!=='active'||!sameCall(call,current)){
         stop();
         return 'closed';
       }
@@ -39,8 +46,10 @@ export function callResume(detail:Calls['detail'],connected:()=>boolean,listen:(
       listen(true);
       paused=false;
       return 'resumed';
-    }catch{
-      return c.signal.aborted?'cancelled':'offline';
+    }catch(error){
+      if(c.signal.aborted||!foreground())return 'cancelled';
+      if(lostAccess(error)){stop();return 'closed';}
+      return 'offline';
     }finally{if(request===c)request=undefined;}
   }
   return {pause,resume,stop,paused:()=>paused};
