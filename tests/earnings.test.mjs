@@ -138,3 +138,42 @@ test('a rejected amount can be corrected against a freshly verified operation',a
   assert.equal(session.snapshot().claimOperation,claim.operation);
   assert.equal(session.snapshot().claimReceipt,record.reference);
 });
+
+const sampleMonth={month:'2025-01',currency:'XOF',gross:0,net:'0.00',commission:null,
+  billed_sessions:0,refunded_count:-1,patient:'private',wallet:{reference:'private'}};
+const months=Array.from({length:12},(_,index)=>({month:index+1,net:index*10,patient:'private'}));
+test('activity keeps genuine zeroes and discards sensitive and invalid fields',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,sampleMonth],[200,{year:2025,months}]);
+  await session.openActivity('2025-01');
+  const {activity,series}=session.snapshot().activity;
+  assert.deepEqual(activity,{month:'2025-01',currency:'XOF',net:'0',gross:'0',commission:null,paidSessions:0,refunds:null});
+  assert.equal(series.months.length,12);
+  assert.deepEqual(series.months[0],{month:1,net:'0'});
+  assert.doesNotMatch(JSON.stringify(session.snapshot().activity),/private|wallet/);
+  assert.ok(calls.at(-2).path.endsWith('/earnings/summary/?month=2025-01'));
+  assert.ok(calls.at(-1).path.endsWith('/earnings/monthly/?year=2025'));
+  assert.ok(calls.every(c=>c.method==='GET'));
+  session.lock();
+  assert.equal(session.snapshot().activity,undefined);
+});
+test('missing, duplicate, invalid or foreign months disable the chart only',async()=>{
+  for(const response of [[503,{}],[200,{year:2024,months}],[200,{year:2025,months:months.slice(1)}],
+    [200,{year:2025,months:[months[1],...months.slice(1)]}],
+    [200,{year:2025,months:[{month:1,net:null},...months.slice(1)]}],[200,{year:2025,months,currency:'USD'}]]){
+    const {session}=await setup(profile,[200,profile],[200,sampleMonth],response);
+    await session.openActivity('2025-01');
+    assert.deepEqual(session.snapshot().activity.series,{year:2025,months:[]});
+    assert.equal(session.snapshot().activity.activity.paidSessions,0);
+  }
+});
+test('activity rejects wrong periods and locks on revoked annual access',async()=>{
+  const {session}=await setup(profile,[200,profile],[200,sampleMonth],[200,{year:2025,months}],
+    [200,profile],[200,sampleMonth],[403,{}]);
+  await assert.rejects(session.openActivity('2025-02'),/unavailable/);
+  assert.equal(session.snapshot().activity,undefined);
+  await assert.rejects(session.openActivity('2025-01'),/denied/);
+  assert.equal(session.snapshot().step,'locked');
+  const api=createProApi(()=>assert.fail('unexpected request'));
+  for(const month of ['9999-09','2025-13','2025-01&page=2'])
+    await assert.rejects(api.activity('demo',month,new AbortController().signal),/unavailable/);
+});

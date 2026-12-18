@@ -20,7 +20,7 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({monthOf:()=> '2025-01',toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
@@ -325,4 +325,24 @@ test('agenda opens history, changes filter and returns from detail to the same p
   assert.equal(screen('HistoryScreen').history.page,2);
   screen('HistoryScreen').onBack();
   assert.equal(screen('AgendaScreen').kind,'consultations');
+});
+
+test('activity opens from Space, clears the previous year on month change and returns to Space',async()=>{
+  const life={};
+  const screen=app({openActivity:async month=>{
+    if(month==='2024-12')throw Error('offline');
+    life.state.activity={activity:{month},series:{year:2025}};
+  }},false,false,life);
+  screen('Workspace').onSelect('space');
+  await tick();
+  assert.ok(screen('SpaceScreen').pages.includes('activity'));
+  screen('SpaceScreen').onOpen('activity');await tick();
+  assert.equal(screen('ActivityScreen').year.year,2025);
+  screen('ActivityScreen').onOpenMonth('2024-12');await tick();
+  const failed=screen('ActivityScreen');
+  assert.equal(failed.error,'offline');
+  assert.equal(failed.year,undefined);
+  assert.equal(failed.activity,undefined);
+  failed.onBack();
+  assert.ok(screen('SpaceScreen'));
 });

@@ -4,6 +4,7 @@ export type SpaceRole = 'PROFESSIONAL' | 'VOLUNTEER';
 
 /** Pages ouvertes depuis l'onglet Espace. */
 export type SpacePage =
+  | 'activity'
   | 'earnings'
   | 'groups'
   | 'resources'
@@ -50,6 +51,7 @@ export function spaceMenu(
   const shown = ({ page }: { page: SpacePage }) =>
     pages.includes(page) && !closed[role].includes(page);
   const money: Row[] = [
+    { page: 'activity', icon: 'calendar', label: 'Mon activité', detail: 'Séances payées et revenus par mois' },
     // Le tarif d'un référent est fixé par la plateforme : il ne règle que sa messagerie.
     role === 'VOLUNTEER'
       ? { page: 'pricing', icon: 'settings', label: 'Accès à mes messages', detail: 'Gratuit ou payant' }
