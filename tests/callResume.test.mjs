@@ -67,3 +67,13 @@ test('after network loss only an explicit check with recovered WebRTC restores t
   assert.equal(await guard.resume(call,active),'resumed');
   assert.deepEqual(listening,[false,true,false,true]);
 });
+
+test('access revoked during pause is terminal, unlike a temporary server failure',async()=>{
+  for(const status of [401,403,404,410,503]){
+    const api=createCalls(async()=>({status}),assert.fail);
+    const guard=callResume(api.detail,active,enabled=>assert.equal(enabled,false));
+    guard.pause();
+    assert.equal(await guard.resume(call,active),status===503?'offline':'closed');
+    if(status!==503)assert.equal(await guard.resume(call,active),'cancelled');
+  }
+});

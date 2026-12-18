@@ -15,12 +15,12 @@ const {createPeer}=await import('../src/services/nativePeer.ts');
 hooks.deregister();
 
 const call={id:'demo',caller:1,receiver:2,media:'video',consultationId:3,status:'active'};
-function setup(t,status='active'){
+function setup(t,status='active',detail=async()=>({...call,status})){
   t.mock.timers.enable({apis:['setTimeout']});
   const sources=[],failures=[],states=[];
   setRequest(async()=>{const source=new MediaStream();sources.push(source);return source;});
   const peer=createPeer({
-    detail:async()=>({...call,status}),signals:async()=>[],sendSignal:async()=>{}
+    detail,signals:async()=>[],sendSignal:async()=>{}
   },true,{
     state:value=>states.push(value),remote:()=>{},failed:()=>{failures.push(true);peer.stop();}
   });
@@ -34,7 +34,7 @@ for(const [status,deadline] of [['pending',90000],['active',30000]]){
     const {peer,sources,failures,tick}=setup(t,status);
     await peer.toggle('audio');
     await peer.toggle('video');
-    await peer.start({id:'demo',status},true,2);
+    await peer.start({...call,status},true,2);
     await flush();
     tick(deadline-1);
     await flush();
@@ -55,7 +55,7 @@ for(const [status,deadline] of [['pending',90000],['active',30000]]){
 
 test('a connected peer survives startup deadlines and a short interruption',async t=>{
   const {peer,failures,tick,states}=setup(t);
-  await peer.start({id:'demo',status:'pending'},true,2);
+  await peer.start({...call,status:'pending'},true,2);
   await flush();
   pc.change('connected');
   tick(95000);
@@ -118,4 +118,42 @@ test('denied microphone and camera granted after pause leave capture disabled',a
   await opening;
   assert.ok(late.released);
   assert.deepEqual(peer.media(),{audio:false,video:undefined});
+});
+
+for(const change of [{id:'other'},{caller:9},{receiver:8},{media:'audio'},{consultationId:42},{status:'pending'},{status:'completed'},null]){
+  test('poll closes capture on revoked or changed call '+JSON.stringify(change),async t=>{
+    let requests=0;
+    const {peer,sources,tick,states}=setup(t,'active',async()=>{
+      if(++requests===1)return call;
+      if(!change)throw Error('call-closed');
+      return {...call,...change};
+    });
+    await peer.toggle('audio');
+    await peer.toggle('video');
+    await peer.start(call,true,2);
+    await flush();
+    pc.change('connected');
+    tick(3500);await flush();
+    assert.equal(states.at(-1),'ended');
+    assert.ok(sources.every(s=>s.released&&s.track.stopped&&!s.track.enabled));
+    assert.ok(pc.closed);
+    tick(90000);await flush();
+    assert.equal(requests,2);
+    assert.equal(await peer.rejoin(call,()=>true),'cancelled');
+  });
+}
+
+test('a temporary server outage does not terminate an otherwise valid call',async t=>{
+  let requests=0;
+  const {peer,tick,states}=setup(t,'active',async()=>{
+    if(++requests===2)throw Error('call-unavailable');
+    return call;
+  });
+  await peer.start(call,true,2);
+  await flush();pc.change('connected');
+  tick(3500);await flush();
+  tick(3500);await flush();
+  assert.equal(requests,3);
+  assert.ok(!pc.closed);
+  assert.ok(!states.includes('ended'));
 });

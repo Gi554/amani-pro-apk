@@ -1,4 +1,4 @@
-import {callResume} from './callResume';
+import {callResume,lostAccess,sameCall} from './callResume';
 import {callRecovery} from './callRecovery';
 import {captureGuard} from './captureGuard';
 import {MediaStream,RTCPeerConnection,mediaDevices,type RTCRtpSender} from 'react-native-webrtc';
@@ -141,6 +141,11 @@ export function createPeer(api:Calls,video:boolean,events:{
       }
     });
     let failures=0;
+    let answered=call.status==='active';
+    function endSession(){
+      stop();
+      events.state('ended');
+    }
     async function poll(){
       if(closed)return;
       const version=generation;
@@ -157,7 +162,10 @@ export function createPeer(api:Calls,video:boolean,events:{
           timer=setTimeout(poll,3500);
           return;
         }
-        if(!['pending','active'].includes(current.status)){events.state('ended');return;}
+        if(!sameCall(call,current)||!['pending','active'].includes(current.status)||(answered&&current.status!=='active')){
+          endSession();return;
+        }
+        if(current.status==='active')answered=true;
         recovery.waitFor(current.status);
         if(current.status==='active')events.state('answered');
         if(current.status==='active'&&pc.connectionState!=='connected'){
@@ -165,7 +173,8 @@ export function createPeer(api:Calls,video:boolean,events:{
           if(!closed&&version===generation)await apply(rows);
         }
         failures=0;
-      }catch{
+      }catch(error){
+        if(!closed&&version===generation&&lostAccess(error)){endSession();return;}
         if(!closed&&version===generation&&++failures>=4){failures=0;outage();}
       }
       if(!closed)timer=setTimeout(poll,pc.connectionState==='connected'?3500:1300);
