@@ -1,5 +1,19 @@
 # Recette croisée Amani Patient et Amani Pro
 
+## Simulations locales sans serveur
+
+Avec Node.js 26, ouvrir ce dépôt dans un dossier voisin de `amani-apk`. Les deux dossiers doivent contenir les versions à comparer. Depuis la racine d’Amani Pro, exécuter la commande suivante.
+
+```sh
+node scripts/check-patient-pro.mjs
+```
+
+Le script utilise les services des deux applications avec des données fictives. Il vérifie la visibilité des ressources, les accusés de lecture, la correspondance des participants en audio et vidéo, les événements de groupe et le retrait des partages du journal et des questionnaires. Une assertion en échec arrête le script. Aucune URL distante n’est appelée.
+
+Ces simulations vérifient les échanges attendus par les clients. Elles ne valident ni les autorisations du serveur déployé ni les médias sur un réseau mobile.
+
+## Essais sur appareils
+
 Prévoir deux téléphones et des comptes de test indépendants. Utiliser des identités fictives. Répéter les vérifications avec un professionnel puis un référent lorsque son rôle le permet.
 
 | Parcours | Action | Résultat à contrôler |
