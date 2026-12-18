@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Button, CodeField, DeskPage, Notice, ProText, TextLink } from '../../components';
+import { Button, CodeField, DeskPage, Notice, ProText, TextLink, useBack } from '../../components';
 import { AuthNotice } from './AuthNotice';
 import { authErrorMessage, type AuthError } from './authErrors';
 import { useClearAfterFailure } from './useClearAfterFailure';
@@ -35,10 +35,14 @@ export function CodeScreen({
   const [code, setCode] = useState('');
   const [checked, setChecked] = useState(false);
   const busy = submitting || resending;
-  useClearAfterFailure(submitting, error, useCallback(() => {
-    setCode('');
-    setChecked(false);
-  }, []));
+  useClearAfterFailure(
+    submitting,
+    error,
+    useCallback(() => {
+      setCode('');
+      setChecked(false);
+    }, []),
+  );
 
   function submit(value: string) {
     if (busy) return;
@@ -52,6 +56,12 @@ export function CodeScreen({
       : error === 'code' && !code
         ? authErrorMessage('code')
         : undefined;
+
+  // Le bouton retour d'Android suit la flèche, sinon il fermerait l'application.
+  const back = useCallback(() => {
+    if (!busy) onRestart();
+  }, [busy, onRestart]);
+  useBack(back);
 
   return (
     <DeskPage scene="code" onBack={onRestart} backDisabled={busy}>

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
-import { Button, CodeField, DeskPage, ProText, TextField } from '../../components';
+import { Button, CodeField, DeskPage, ProText, TextField, useBack } from '../../components';
 import { AuthNotice } from './AuthNotice';
 import { authErrorMessage, type AuthError } from './authErrors';
 import { useClearAfterFailure } from './useClearAfterFailure';
@@ -26,12 +26,16 @@ export function ResetPasswordScreen({
   const [checked, setChecked] = useState(false);
   const passwordField = useRef<ComponentRef<typeof TextInput>>(null);
   const confirmationField = useRef<ComponentRef<typeof TextInput>>(null);
-  useClearAfterFailure(submitting, error, useCallback(() => {
-    setCode('');
-    setPassword('');
-    setConfirmation('');
-    setChecked(false);
-  }, []));
+  useClearAfterFailure(
+    submitting,
+    error,
+    useCallback(() => {
+      setCode('');
+      setPassword('');
+      setConfirmation('');
+      setChecked(false);
+    }, []),
+  );
 
   function submit() {
     if (submitting) return;
@@ -57,6 +61,12 @@ export function ResetPasswordScreen({
     (error === 'mismatch' && !confirmation)
       ? authErrorMessage('mismatch')
       : undefined;
+
+  // Le bouton retour d'Android suit la flèche, sinon il fermerait l'application.
+  const back = useCallback(() => {
+    if (!submitting) onBack();
+  }, [submitting, onBack]);
+  useBack(back);
 
   return (
     <DeskPage scene="key" onBack={onBack} backDisabled={submitting}>
