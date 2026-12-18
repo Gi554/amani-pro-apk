@@ -993,6 +993,47 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {groups};
     });
   }
+  function watchShared(id:number,unavailable:(reason:string)=>void){
+    if(state.step!=='verified'||!state.approved||state.shared?.id!==id)return ()=>{};
+    const {identity}=state;
+    const link=state.links?.rows.find(row=>row.id===id&&!row.pending);
+    if(!link)return ()=>{};
+    let expected=state.shared;
+    const ctrl=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    function active(){
+      return !ctrl.signal.aborted&&foreground()&&state.step==='verified'&&state.approved&&
+        state.identity===identity&&state.shared===expected;
+    }
+    function stop(){
+      clearTimeout(timer);
+      listeners.delete(check);
+      ctrl.abort();
+    }
+    function check(){if(!active())stop();}
+    async function refresh(){
+      if(!active()){stop();return;}
+      try{
+        const access=await approvedAccess(identity,ctrl.signal,active);
+        if(!active())return;
+        const file=await api.shared(access,identity.profileId,link!,ctrl.signal);
+        if(!active()||state.step!=='verified')return;
+        expected={id,file};
+        update({...state,shared:expected});
+        if(active())timer=setTimeout(refresh,60000);
+      }catch(error){
+        if(!active()||state.step!=='verified')return;
+        stop();
+        const code=error instanceof Error?error.message:'unavailable';
+        if(code==='denied'){lock();return;}
+        update({...state,shared:undefined});
+        unavailable(code==='access'?'access':'unavailable');
+      }
+    }
+    listeners.add(check);
+    timer=setTimeout(refresh,60000);
+    return stop;
+  }
   function openShared(id:number){
     return work(async(access,previous,s)=>{
       const link=previous.links?.rows.find(item=>item.id===id);
@@ -1156,6 +1197,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openActivity,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,absenceMeeting,absence,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openActivity,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,watchShared,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,absenceMeeting,absence,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
