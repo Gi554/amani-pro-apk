@@ -67,3 +67,53 @@ test('pending request cannot open a shared file',async()=>{
   await assert.rejects(session.openShared(5),/access/);
   assert.equal(calls.some(c=>c.path.includes('/pro/patients/')),false);
 });
+
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+test('visible file drops revoked data, then closes on loss of the relationship',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {session,calls}=await setup(profile,...initial,[200,[entry]],[200,[result]],
+    [200,profile],[200,link],[200,[{...entry,visibility:'PRIVATE'}]],[200,[result]],
+    [200,profile],[200,{...link,is_active:false}]);
+  await session.openLinks();
+  await session.openShared(5);
+  const errors=[];
+  t.after(session.watchShared(5,reason=>errors.push(reason)));
+  const count=calls.length;
+  t.mock.timers.tick(59999);await flush();
+  assert.equal(calls.length,count);
+  t.mock.timers.tick(1);await flush();
+  assert.deepEqual(session.snapshot().shared.file.entries,[]);
+  assert.equal(session.snapshot().shared.file.results.length,1);
+  t.mock.timers.tick(60000);await flush();
+  assert.deepEqual(errors,['access']);
+  assert.equal(session.snapshot().shared,undefined);
+  assert.ok(calls.every(call=>call.method==='GET'));
+  const after=calls.length;
+  t.mock.timers.tick(120000);await flush();
+  assert.equal(calls.length,after);
+});
+
+test('an unavailable profile hides the file rather than retaining previous content',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {session}=await setup(profile,...initial,[200,[entry]],[200,[result]],[503,{}]);
+  await session.openLinks();await session.openShared(5);
+  const reasons=[];
+  t.after(session.watchShared(5,code=>reasons.push(code)));
+  t.mock.timers.tick(60000);await flush();
+  assert.deepEqual(reasons,['unavailable']);
+  assert.equal(session.snapshot().shared,undefined);
+});
+
+test('leaving or locking cancels scheduled checks',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {session,calls}=await setup(profile,...initial,[200,[entry]],[200,[]]);
+  await session.openLinks();await session.openShared(5);
+  const count=calls.length;
+  session.watchShared(5,assert.fail)();
+  t.mock.timers.tick(60000);await flush();
+  session.watchShared(5,assert.fail);
+  session.lock();
+  t.mock.timers.tick(60000);await flush();
+  assert.equal(calls.length,count);
+  assert.equal(session.snapshot().shared,undefined);
+});

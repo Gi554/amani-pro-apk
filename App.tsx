@@ -522,6 +522,11 @@ export default function App(){
     focusPerson({link:{id,label:link.label,pending:link.pending},page:state.links.page});
     if(!link.pending)void perform(()=>session.openShared(id));
   }
+  const sharedId=visible&&!room&&!busy&&!reasonCode&&person&&!person.link.pending&&
+    state.step==='verified'&&state.approved&&state.shared?.id===person.link.id?person.link.id:undefined;
+  useEffect(()=>{
+    if(sharedId!==undefined)return session.watchShared(sharedId,setReasonCode);
+  },[sharedId]);
   function peopleDetail(){
     if(!person||state.step!=='verified'||!state.approved)return null;
     const {link,page}=person;

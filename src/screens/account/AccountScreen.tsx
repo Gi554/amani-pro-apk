@@ -77,7 +77,7 @@ export function AccountScreen({
           l’écran verrouillé dans cette version.
         </Fact>
         <Fact icon="eye" title="Ce que vous voyez">
-          {`Le dossier partagé contient les éléments que ${people} choisissent de vous montrer. Rouvrez le dossier pour vérifier les partages encore disponibles.`}
+          {`Le dossier partagé contient les éléments que ${people} choisissent de vous montrer. L’application revérifie les partages chaque minute pendant la consultation du dossier. Vous pouvez aussi l’actualiser à tout moment.`}
         </Fact>
         <Fact icon="person" title="Pseudonymes">
           Une personne qui a choisi un pseudonyme apparaît sous ce pseudonyme dans les listes,
