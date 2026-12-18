@@ -1,0 +1,71 @@
+name: Android Pro preview
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      AMANI_PRO_ENV: 'preview'
+      EXPO_PUBLIC_AMANI_TURN: '0'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check dependencies and TypeScript
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          if compgen -G 'tests/*.test.mjs' > /dev/null; then
+            node --test tests/*.test.mjs
+          fi
+      - name: Generate native Android project
+        run: npx --no-install expo prebuild --platform android --no-install
+      - name: Build standalone preview with disposable signing key
+        working-directory: android
+        run: |
+          rm -f app/debug.keystore
+          keytool -genkeypair -keystore app/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 \
+            -dname "CN=Amani Pro Android Preview"
+          NODE_ENV=production bash gradlew :app:assembleRelease --no-daemon --max-workers=2 \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - run: node scripts/check-permissions.mjs
+      - name: Verify preview signature and generate checksum
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose "$apk"
+          cp "$apk" Amani-Pro-preview.apk
+          sha256sum Amani-Pro-preview.apk > Amani-Pro-preview.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Amani-Pro-preview-${{ github.run_number }}
+          path: |
+            Amani-Pro-preview.apk
+            Amani-Pro-preview.sha256
+          if-no-files-found: error
+          retention-days: 7
