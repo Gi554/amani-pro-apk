@@ -1,4 +1,6 @@
+import { Animated } from 'react-native';
 import Svg from 'react-native-svg';
+import { useArrival } from '../motion/useArrival';
 import {
   Binder,
   Armchair,
@@ -321,8 +323,40 @@ const scenes = {
 
 export type DeskSceneName = keyof typeof scenes;
 
+/** Scènes qui closent une action : leurs objets se posent sur la table. Les autres sont déjà là. */
+const arrivals: ReadonlySet<DeskSceneName> = new Set([
+  'transfer',
+  'claim',
+  'report',
+  'leave',
+  'finished',
+]);
+
 /** Décorative : le titre de la page dit déjà où l'on est. Sur un petit écran, seul le bas est masqué. */
 export function DeskScene({ name }: { name: DeskSceneName }) {
+  return arrivals.has(name) ? <ArrivingScene key={name} name={name} /> : <Scene name={name} />;
+}
+
+/** Un geste calme, sans rebond ni fête : une demande enregistrée n'est pas encore traitée. */
+function ArrivingScene({ name }: { name: DeskSceneName }) {
+  const progress = useArrival(520);
+  return (
+    <Animated.View
+      style={{
+        flex: 1,
+        opacity: progress.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], extrapolate: 'clamp' }),
+        transform: [
+          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) },
+          { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1.05, 1] }) },
+        ],
+      }}
+    >
+      <Scene name={name} />
+    </Animated.View>
+  );
+}
+
+function Scene({ name }: { name: DeskSceneName }) {
   return (
     <Svg
       width="100%"
