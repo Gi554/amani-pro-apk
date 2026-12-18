@@ -442,3 +442,20 @@ test('closing a reviewed file returns to the people list only after confirmation
   assert.deepEqual(closed,[5]);
   assert.equal(screen('PeopleScreen').done,'close');
 });
+
+test('write from a file opens its conversation and back rereads the original file',async()=>{
+  const life={},reads=[];
+  const screen=app({
+    openLinks:async(page=1)=>{life.state.links={page,rows:[{id:5,label:'Alias',pending:false}]};},
+    openShared:async id=>{reads.push(id);life.state.shared={id,file:{entries:[],results:[]}};},
+    openPersonChat:async id=>{assert.equal(id,5);life.state.chat={thread:{id:'thread'},messages:[]};},
+  },false,false,life);
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('people');await tick();
+  screen('PeopleScreen').onOpenPerson(5);await tick();
+  screen('PersonScreen').onWrite();await tick();
+  assert.equal(screen('Conversation').id,'thread');
+  screen('Conversation').back();await tick();
+  assert.equal(screen('PersonScreen').person.id,5);
+  assert.deepEqual(reads,[5,5]);
+});

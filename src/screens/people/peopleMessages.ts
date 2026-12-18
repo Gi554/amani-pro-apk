@@ -3,6 +3,8 @@ import type { Decision, PeopleDone, Role } from './peopleRules';
 /** Codes levés par les liens et les dossiers. Aucun message du serveur n'est affiché. */
 const errors = {
   'link-changed': 'Cette demande a changé entre-temps. Relisez la liste avant de décider.',
+  'no-conversation': 'Aucune conversation privée ouverte avec cette personne. Actualisez le dossier pour continuer.',
+  'chat-access': 'La conversation n’est plus accessible. Actualisez le dossier.',
   'link-check': 'La décision n’est pas confirmée. Relisez la liste avant de recommencer.',
   'close-refused': 'Le suivi n’a pas pu être arrêté. Vérifiez les rendez-vous en cours et actualisez la liste.',
   'link-busy': 'Un rendez-vous est encore ouvert. Terminez-le ou annulez-le avant d’arrêter le suivi.',

@@ -709,6 +709,34 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       return {inbox:{...inbox,threads:inbox.threads.map(t=>({...t,label:labels.get(t.peer)}))}};
     });
   }
+  function openPersonChat(id:number){
+    return work(async(access,previous,s)=>{
+      const selected=previous.links?.rows.find(item=>item.id===id&&!item.pending);
+      if(!selected?.patient||previous.shared?.id!==id)throw Error('access');
+      const {profileId,userId}=previous.identity;
+      for(let page=1;page<=100;page++){
+        const inbox=await api.inbox(access,userId,page,s);
+        current(s);
+        const thread=inbox.threads.find(item=>item.peer===selected.user);
+        if(thread){
+          // Revalidate the assignment after searching the inbox. Use the latest pseudonym.
+          for(let n=1;n<=100;n++){
+            const links=await api.links(access,profileId,n,s);
+            current(s);
+            const target=links.rows.find(item=>item.id===id);
+            if(target){
+              if(target.pending||target.patient!==selected.patient||target.user!==thread.peer)throw Error('access');
+              return {chat:await api.chat(access,userId,thread,target.label,s)};
+            }
+            if(!links.more)break;
+          }
+          throw Error('access');
+        }
+        if(!inbox.more)throw Error('no-conversation');
+      }
+      throw Error('unavailable');
+    });
+  }
   function openChat(id:string,body?:string|Upload){
     return work(async(access,previous,s)=>{
       const thread=previous.inbox?.threads.find(item=>item.id===id)??previous.chat?.thread??previous.retryChat;
@@ -1212,6 +1240,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openActivity,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,watchShared,openShared,openLinks,closeLink,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,absenceMeeting,absence,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openActivity,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openPersonChat,openChat,watchShared,openShared,openLinks,closeLink,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,absenceMeeting,absence,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }
