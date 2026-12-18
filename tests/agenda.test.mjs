@@ -117,3 +117,58 @@ test('history detail rejects reassigned, changed or mismatched appointments',asy
     assert.equal(session.snapshot().historyEntry,undefined);
   }
 });
+
+const tomorrow=new Date();
+tomorrow.setDate(tomorrow.getDate()+1);
+const range={from:tomorrow.setHours(0,0,0,0),to:tomorrow.getTime()};
+const free={...slot,starts_at:new Date(range.from+3600000).toISOString(),ends_at:new Date(range.from+7200000).toISOString()};
+const later={...free,id:3,starts_at:free.ends_at,ends_at:new Date(range.from+10800000).toISOString()};
+const appointment={...meeting,scheduled_for:free.starts_at};
+
+test('absence reads both lists, protects appointments and stops after a lost confirmation',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,{next:'https://example.invalid/',results:[free]}],
+    [200,[later,{...free,id:5,status:'BOOKED'}]],[200,[appointment]],
+    [200,profile],[200,[free,later]],[200,{message:'ok'}],[200,[later]],[503,{}],[200,profile]);
+  await session.absence(range);
+  const {check}=session.snapshot().absence;
+  assert.ok(check.complete);
+  assert.deepEqual(check.slots.map(row=>row.id),[1,3]);
+  assert.deepEqual(check.meetings.map(row=>row.id),[2]);
+  assert.ok(calls.some(c=>c.path.endsWith('availability-slots/?page=2')));
+  assert.ok(calls.every(c=>c.method==='GET'));
+  await session.absence(range,[1,3]);
+  assert.deepEqual(session.snapshot().absence.result,{closed:1,left:1});
+  await assert.rejects(session.absence(range,[1,3]),/agenda-conflict/);
+  assert.deepEqual(calls.filter(c=>c.method!=='GET').map(c=>c.path.split('/api/')[1]),['availability-slots/1/','availability-slots/3/']);
+  session.lock();
+  assert.equal(session.snapshot().absence,undefined);
+});
+
+test('absence refuses partial reviews, changed ranges and extra ids',async()=>{
+  for(const [rows,requested,ids] of [[[free,{...later,professional:99}],range,[1]],[[free],range,[1,2]],[[free],{...range,to:new Date(range.to).setDate(tomorrow.getDate()+1)},[1]]]){
+    const {session,calls}=await setup(profile,[200,profile],[200,rows],[200,[]],[200,profile]);
+    await session.absence(range);
+    await assert.rejects(session.absence(requested,ids),/agenda-conflict/);
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+
+test('a slot booked or moved after review cannot be removed',async()=>{
+  for(const changed of [{...free,status:'BOOKED'},{...later,id:1}]){
+    const {session,calls}=await setup(profile,[200,profile],[200,[free]],[200,[]],[200,profile],[200,[changed]]);
+    await session.absence(range);
+    await session.absence(range,[1]);
+    assert.deepEqual(session.snapshot().absence.result,{closed:0,left:1});
+    assert.ok(calls.every(c=>c.method==='GET'));
+  }
+});
+
+test('opening an absence conflict rereads that appointment and invalidates the review',async()=>{
+  const {session,calls}=await setup(profile,[200,profile],[200,[free]],[200,[appointment]],[200,profile],[200,appointment]);
+  await session.absence(range);
+  await session.absenceMeeting(2);
+  assert.equal(session.snapshot().absence,undefined);
+  assert.equal(session.snapshot().agenda.entries[0].id,2);
+  assert.ok(calls.at(-1).path.endsWith('/consultations/2/'));
+  assert.ok(calls.every(c=>c.method==='GET'));
+});

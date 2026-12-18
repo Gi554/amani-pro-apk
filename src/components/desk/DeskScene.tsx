@@ -30,6 +30,7 @@ import {
   Sheet,
   SideTable,
   Sprig,
+  Suitcase,
   Unplugged,
 } from './objects';
 
@@ -130,6 +131,13 @@ const scenes = {
       <Glasses x={86} y={150} scale={0.9} rotate={-12} />
       <Sheet x={206} y={132} scale={1.02} rotate={-5} />
       <Pen x={308} y={130} scale={1} rotate={26} />
+    </>
+  ),
+  /** La valise est prête : une période bloquée. */
+  leave: (
+    <>
+      <Suitcase x={170} y={128} scale={1.1} rotate={-8} />
+      <Calendar x={330} y={110} scale={0.72} rotate={12} />
     </>
   ),
   /** Rien au programme : un moment pour soi. */

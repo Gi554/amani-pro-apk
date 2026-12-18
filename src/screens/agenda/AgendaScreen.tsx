@@ -30,6 +30,7 @@ export interface AgendaScreenProps {
   /** Dernière modification confirmée par le serveur. */
   done?: AgendaDone;
   onOpen: (kind: AgendaKind, page: number) => void;
+  onAbsence?: () => void;
   onHistory?: () => void;
   onOpenMeeting: (id: number) => void;
   onOpenSlot: (id: number) => void;
@@ -50,6 +51,7 @@ export function AgendaScreen({
   error,
   done,
   onOpen,
+  onAbsence,
   onHistory,
   onOpenMeeting,
   onOpenSlot,
@@ -97,6 +99,9 @@ export function AgendaScreen({
         ) : null}
         {slots && agenda ? (
           <Button label="Ouvrir un créneau" icon="pen" disabled={refreshing} onPress={onNewSlot} />
+        ) : null}
+        {slots && agenda && onAbsence ? (
+          <Button variant="outline" label="Prévoir une absence" disabled={refreshing} onPress={onAbsence} />
         ) : null}
         {agenda?.partial ? (
           <Notice message="Certaines informations manquent dans cette liste. Actualisez-la avant de décider." />
