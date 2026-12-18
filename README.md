@@ -56,4 +56,10 @@ npm run export:android
 
 La dernière commande compile le JavaScript et les ressources dans `dist/`. Elle ne crée pas d’APK. Pour le développement interactif, utiliser `npm start`.
 
-Le paquet de préversion est `com.gi554.amani.pro.preview`. Les permissions du microphone et de la caméra restent bloquées pendant cette première étape. Les activer avec leurs contrôles de consentement lors de l’intégration des médias.
+## Configuration Android
+
+La préversion utilise `com.gi554.amani.pro.preview`. Le micro et la caméra sont déclarés pour les consultations et restent éteints à l’entrée dans l’appel.
+
+`deployment.cjs` regroupe le profil public utilisé par Expo et l’application. La variable facultative `AMANI_PRO_ENV` permet de vérifier le profil attendu. Sans variable, le profil courant reste `preview`. Une demande explicite de production échoue tant que ce profil n’est pas disponible. Aucun secret ne doit entrer dans ce fichier ni dans le paquet Android.
+
+Avant une publication, confirmer avec l’équipe technique l’origine HTTPS et son service WebSocket, le paquet Android et la signature. Prévoir une clé de session propre à la production, désactiver les retraits de test et vérifier les libellés sur les deux rôles. Valider les appels sur réseaux mobiles distincts et la configuration du relais TURN. Les dépôts de fichiers et les alertes restent désactivés en attendant leurs validations spécifiques.

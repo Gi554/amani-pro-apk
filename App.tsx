@@ -1,3 +1,4 @@
+import deployment from './deployment.cjs';
 import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
@@ -397,7 +398,7 @@ export default function App(){
     return <>
 
       <SpaceScreen role={state.identity.role} pages={pages} newNotice={newNotice}
-        testOnly busy={busy} onOpen={open} onSignOut={logout}/>
+        testOnly={deployment.testOnly} busy={busy} onOpen={open} onSignOut={logout}/>
     </>;
   }
   async function changeResource(action:()=>Promise<unknown>){
@@ -739,7 +740,7 @@ export default function App(){
         setForgot(false);setEmail('');
       })}
       onBack={()=>{setForgot(false);setAuthError(undefined);}}/>;
-    return <LoginScreen testOnly initialEmail={email} error={authError} submitting={busy} passwordChanged={changed}
+    return <LoginScreen testOnly={deployment.testOnly} initialEmail={email} error={authError} submitting={busy} passwordChanged={changed}
       onSubmit={(address,password)=>void perform(async()=>{
         await session.login(address,password);
         setEmail('');
@@ -760,7 +761,7 @@ export default function App(){
       back={()=>{setRegistering(false);setNotice('');setAuthError(undefined);}}
       submit={prepare=>void perform(async()=>{await session.register(prepare());setRegistering(false);})}/>}
     {visible&&state.step==='verified'&&!workspace&&(
-      section==='documents'?<DocumentsScreen testOnly documents={state.application.documents}
+      section==='documents'?<DocumentsScreen testOnly={deployment.testOnly} documents={state.application.documents}
         picked={draft?.owner===owner?{name:draft.file.name,size:draft.file.size,type:draft.file.type}:undefined}
         error={reasonCode?toApplicationError(reasonCode):undefined}
         submitting={busy&&sending} refreshing={busy&&!sending} received={received}
