@@ -6,7 +6,14 @@
       "android"
     ],
     "version": "0.1.0",
+    "icon": "./assets/brand/icon.png",
     "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "backgroundImage": "./assets/brand/adaptive-background.png",
+        "backgroundColor": "#2E2359",
+        "monochromeImage": "./assets/brand/adaptive-monochrome.png"
+      },
       "package": "com.gi554.amani.pro.preview",
       "versionCode": 1,
       "allowBackup": false,
@@ -23,6 +30,16 @@
       ]
     },
     "plugins": [
+      ["expo-splash-screen", {
+        "image": "./assets/brand/splash-icon.png",
+        "imageWidth": 160,
+        "resizeMode": "contain",
+        "backgroundColor": "#2E2359",
+        "dark": {
+          "image": "./assets/brand/splash-icon.png",
+          "backgroundColor": "#3D3270"
+        }
+      }],
       "expo-secure-store",
       "expo-local-authentication"
     ]
