@@ -6,18 +6,19 @@ import {describeAttachment} from '../services/messaging';
 import {useVoiceRecorder} from './useVoiceRecorder';
 import {AttachmentButton} from './AttachmentButton';
 import {VoicePlayer} from './VoicePlayer';
-import {requestReport} from './reportMessage';
+
 import {session} from './proRuntime';
 
 type Props={
+  reporting:boolean;onReport:(id:string)=>void;
   id:string;chat?:Chat;live?:boolean;busy:boolean;reason:string;draft:string;file?:ChatFile&{uri:string};
   change:(text:string)=>void;send:(body:string|Upload)=>Promise<boolean>;reload:()=>void;
   back:()=>void;pick:()=>void;remove:()=>void;
 };
-export function Conversation({id,chat,live,busy,reason,draft,file,change,send,reload,back,pick,remove}:Props){
+export function Conversation({reporting,onReport,id,chat,live,busy,reason,draft,file,change,send,reload,back,pick,remove}:Props){
   const voice=useVoiceRecorder();
   const [problem,warn]=useState('');
-  const ready=!!chat&&!busy;
+  const ready=!!chat&&!busy&&!reporting;
   useEffect(()=>{if(ready)return session.watchChat(id);},[ready,id]);
   useEffect(()=>{warn('');},[file,busy]);
   function sendFile(){
@@ -25,7 +26,7 @@ export function Conversation({id,chat,live,busy,reason,draft,file,change,send,re
     try{void send(describeAttachment(file)).then(ok=>{if(ok)remove();});}
     catch{warn('file');}
   }
-  return <ConversationScreen onReport={ready?message=>requestReport(id,message):undefined} chat={chat} busy={busy} live={live}
+  return <ConversationScreen onReport={ready&&voice?.state.phase!=='recording'?onReport:undefined} chat={chat} busy={busy} live={live}
     error={problem||reason?toChatError(problem||reason):undefined} onBack={back} onReload={reload}
     draft={draft} onChangeDraft={change} onSend={text=>void send(text).then(ok=>{if(ok)change('');})}
     file={file} onPickFile={pick} onRemoveFile={remove} onSendFile={sendFile}

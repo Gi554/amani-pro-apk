@@ -20,7 +20,7 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({monthOf:()=> '2025-01',toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({selectReport:overrides.selectReport,toReportError:v=>v,monthOf:()=> '2025-01',toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
     useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
@@ -397,4 +397,31 @@ test('absence always starts with dates and reloads slots on return',async()=>{
   assert.equal(calls.at(-1),'slots');
   screen('AgendaScreen').onAbsence();
   assert.equal(screen('AbsenceScreen').result,undefined);
+});
+
+test('group report guards double presses and dismissal, leaving the draft intact',async()=>{
+  const row={id:3,channel:'channel',live:true,archived:false,members:[4]};
+  const sent=[];
+  const screen=app({
+    openGroups(){this.snapshot().groups={rows:[row],contacts:[]};},
+    openGroupThread(id){this.snapshot().groups.thread={id,messages:[]};},
+    selectReport:(_,channel,id)=>({channel,message:{id},current:()=>true,submit:async reason=>{sent.push(reason);}}),
+  });
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('groups');await tick();
+  screen('GroupsScreen').onOpen(3);
+  screen('GroupScreen').onOpenThread();await tick();
+  screen('GroupConversationScreen').onChangeDraft('Brouillon');
+  screen('GroupConversationScreen').onReport('m');
+  const report=screen('ReportScreen');
+  assert.equal(report.message.id,'m');
+  assert.equal(sent.length,0);
+  report.onSubmit('Contenu inapproprié');
+  report.onSubmit('Contenu inapproprié');
+  await tick();
+  assert.equal(screen('ReportScreen').done,true);
+  screen('ReportScreen').onBack();
+  report.onSubmit('Contenu inapproprié');
+  assert.deepEqual(sent,['Contenu inapproprié']);
+  assert.equal(screen('GroupConversationScreen').draft,'Brouillon');
 });

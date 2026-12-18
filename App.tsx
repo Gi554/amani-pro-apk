@@ -2,7 +2,8 @@ import {useFonts} from 'expo-font';
 import {ThemeProvider,fontAssets} from './src/theme';
 import {CodeScreen,ForgotPasswordScreen,LockedScreen,LoginScreen,OpeningScreen,ResetPasswordScreen,
   SignOutFailedScreen,toAuthError,type AuthError} from './src/screens/auth';
-import {requestReport} from './src/navigation/reportMessage';
+import {selectReport,type Selection} from './src/navigation/reportMessage';
+import {ReportScreen,toReportError,type ReportError,type ReportReason} from './src/screens/report';
 import {Conversation} from './src/navigation/Conversation';
 import {InboxScreen,toChatError} from './src/screens/messages';
 import type {Upload} from './src/api/proApi';
@@ -125,6 +126,32 @@ export default function App(){
   const [busy,setBusy]=useState(false);
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
+  const [report,setReport]=useState<{target:Selection;done?:boolean;error?:ReportError}>();
+  const sendingReport=useRef(false);
+  const activeReport=useRef<Selection|undefined>(undefined);
+  function dismissReport(){activeReport.current=undefined;setReport(undefined);}
+  function reviewMessage(channel:string,id:string){
+    if(busy||room||report||sendingReport.current)return;
+    const target=selectReport(state,channel,id);
+    if(target){activeReport.current=target;setReport({target});}
+  }
+  async function submitReport(reason:ReportReason){
+    if(!report||report.target!==activeReport.current||report.done||busy||room||sendingReport.current)return;
+    const {target}=report;
+    sendingReport.current=true;
+    setBusy(true);
+    const version=sequence.current;
+    try{
+      await target.submit(reason);
+      if(version===sequence.current)setReport(old=>old?.target===target?{target,done:true}:old);
+    }catch(error){
+      const code=toReportError(error instanceof Error?error.message:'unavailable')??'unavailable';
+      if(version===sequence.current)setReport(old=>old?.target===target?{target,error:code}:old);
+    }finally{
+      sendingReport.current=false;
+      if(version===sequence.current)setBusy(false);
+    }
+  }
 
   const [panel,setPanel]=useState<'absence'|'account'|'accountProfile'|'accountPreferences'|'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
   const [past,setPast]=useState<{filter:HistoryFilter;page:number;id?:number}>({filter:'COMPLETED',page:1});
@@ -148,7 +175,7 @@ export default function App(){
   const [decision,decided]=useState<Decision>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
-    if(state.step!=='verified'||!state.approved){setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);}
+    if(state.step!=='verified'||!state.approved){dismissReport();setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);}
   },[state]);
   const [section,show]=useState<'home'|'application'|'documents'|'profile'>('home');
   const [received,confirmReceipt]=useState(false);
@@ -278,7 +305,7 @@ export default function App(){
       if(!active){
         if(pendingResource.current)pendingResource.current.resume=true;
         sequence.current++;
-        offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});draftGroup({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);
+        dismissReport();offerCall(undefined);failCall(undefined);setTab('day');setDrafts({});draftGroup({});setRoom(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);
         session.lock();
         setBusy(false);setNotice('');setEmail('');setAuthError(undefined);setChanged(false);setResent(false);
       }else if(session.snapshot().step==='loading'){
@@ -338,7 +365,7 @@ export default function App(){
     responding.current=true;answer(choice);failCall(undefined);
     void session.answerIncoming(offer,choice,(visit,transport)=>{
       edit(undefined);focusPerson(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);setDone(undefined);
-      navigate('home');setPanel(undefined);setKind('consultations');setTab('agenda');
+      dismissReport();navigate('home');setPanel(undefined);setKind('consultations');setTab('agenda');
       setRoom({...visit,accepted:visit.callId,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
     }).then(()=>offerCall(undefined)).catch(()=>{
       if(session.snapshot().step==='verified')failCall(offer.callId);
@@ -475,7 +502,7 @@ export default function App(){
       await perform(async()=>{await session.openChat(id,body);confirmed=true;});
       return confirmed;
     }
-    return <Conversation key={id} id={id} chat={chat} live={state.live} busy={busy} reason={reasonCode}
+    return <Conversation reporting={!!report} onReport={message=>reviewMessage(id,message)} key={id} id={id} chat={chat} live={state.live} busy={busy} reason={reasonCode}
       draft={lastDrafts[id]??''} change={text=>setDrafts(old=>({...old,[id]:text}))} send={send}
       file={file} pick={()=>{setReasonCode('');void attach(id);}}
       remove={()=>{setAttachment(undefined);setReasonCode('');}}
@@ -532,7 +559,7 @@ export default function App(){
         edit(undefined);setRoom({...visit,label:meeting.label,api:createCalls(transport.get,transport.post,undefined,transport.withdraw)});
       }))}/>;
   }
-  const activeGroup=visible&&!busy&&state.step==='verified'&&state.approved&&
+  const activeGroup=visible&&!busy&&!report&&state.step==='verified'&&state.approved&&
     typeof groupsRoute==='object'&&groupsRoute.chat&&state.groups?.thread?.id===groupsRoute.row.id
     ?groupsRoute.row.id:undefined;
   useEffect(()=>{
@@ -586,7 +613,7 @@ export default function App(){
     }
     if(groupsRoute.chat&&group.channel&&!group.archived){
       const key=group.channel;
-      return <GroupConversationScreen onReport={busy?undefined:message=>requestReport(key,message)} key={key} group={group} busy={busy} error={error}
+      return <GroupConversationScreen onReport={busy?undefined:message=>reviewMessage(key,message)} key={key} group={group} busy={busy} error={error}
         live={state.live} messages={data?.thread?.id===id?data.thread.messages:undefined}
         draft={groupDrafts[key]??''} onChangeDraft={value=>draftGroup(old=>({...old,[key]:value}))}
         onSend={read} onReload={()=>read()} onBack={()=>{
@@ -722,7 +749,7 @@ export default function App(){
   }
 
   const ringing=watchOwner&&!room&&!busy?offer:undefined;
-  return <SafeAreaProvider><ThemeProvider><CallCover.Provider value={!!ringing}>
+  return <SafeAreaProvider><ThemeProvider><CallCover.Provider value={!!ringing||!!report}>
     {ringing&&<Modal visible animationType="none" onRequestClose={()=>{}}>
       <SafeAreaProvider><IncomingCallScreen media={ringing.media} name={ringing.label}
         answering={answering} failed={failedCall===ringing.callId}
@@ -766,10 +793,14 @@ export default function App(){
     </SafeAreaView>}
     {workspace&&visible&&!room&&editor&&agendaDetail()}
     {workspace&&visible&&!room&&person&&peopleDetail()}
-    {workspace&&visible&&!room&&thread&&conversation()}
+    {workspace&&visible&&!room&&thread&&<View style={{flex:1,display:report?'none':'flex'}}>{conversation()}</View>}
     {workspace&&visible&&!room&&finance&&financeDetail()}
     {workspace&&visible&&!room&&desk&&alertDetail()}
-    {workspace&&visible&&!room&&groupsRoute&&groupPage()}
+    {workspace&&visible&&!room&&groupsRoute&&<View style={{flex:1,display:report?'none':'flex'}}>{groupPage()}</View>}
+    {workspace&&visible&&!room&&report&&(thread||groupsRoute)&&
+      <ReportScreen key={report.target.message.id} message={report.target.message}
+        sending={busy} done={report.done} error={report.target.current()?report.error:'chat-access'}
+        onSubmit={submitReport} onBack={()=>{if(!busy&&!sendingReport.current)dismissReport();}}/>}
     {visible&&profilePage&&state.step==='verified'&&state.presentation&&!room&&
       <ProfileScreen role={state.identity.role} busy={busy} error={reasonCode?toProfileError(reasonCode):undefined}
         heading={section==='profile'?'Mon dossier':'Espace'}

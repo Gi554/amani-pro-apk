@@ -1,37 +1,27 @@
-import {Alert,AppState} from 'react-native';
+import {AppState} from 'react-native';
 import type {ReportReason} from '../api/proApi';
 import {session} from './proRuntime';
 
-export function requestReport(channel:string,message:string){
-  const initial=session.snapshot();
-  if(initial.step!=='verified'||!initial.approved)return;
-  const owner=initial.identity;
-  function active(){
-    const current=session.snapshot();
-    return AppState.currentState==='active'&&current.step==='verified'&&current.approved&&current.identity===owner;
-  }
-  async function send(reason:ReportReason){
-    if(!active())return;
-    try{
-      await session.reportMessage(channel,message,reason);
-      if(active())Alert.alert('Signalement reçu','L’équipe de modération pourra examiner ce message.');
-    }catch(error){
-      if(!active())return;
-      const code=error instanceof Error?error.message:'';
-      if(code==='report-sent')Alert.alert('Message déjà signalé');
-      else if(code==='report-unknown')Alert.alert('Envoi non confirmé','Pour éviter un doublon, aucun nouvel envoi ne sera tenté pendant cette session.');
-      else Alert.alert('Signalement indisponible','Actualisez la conversation et vérifiez votre accès.');
-    }
-  }
-  function confirm(reason:ReportReason){
-    if(!active())return;
-    Alert.alert('Envoyer ce signalement ?',reason+'. L’équipe de modération pourra consulter le message concerné.',[
-      {text:'Annuler',style:'cancel'},{text:'Envoyer',onPress:()=>void send(reason)}
-    ]);
-  }
-  if(active())Alert.alert('Signaler ce message','Choisissez le motif.',[
-    {text:'Annuler',style:'cancel'},
-    {text:'Harcèlement ou menace',onPress:()=>confirm('Harcèlement ou menace')},
-    {text:'Contenu inapproprié',onPress:()=>confirm('Contenu inapproprié')}
-  ]);
+type Snapshot=ReturnType<typeof session.snapshot>;
+export function selectReport(state:Snapshot,channel:string,id:string){
+  if(state.step!=='verified'||!state.approved||state!==session.snapshot()||AppState.currentState!=='active')return;
+  const {identity,chat,groups}=state;
+  const group=groups?.rows.find(row=>row.channel===channel&&row.id===groups.thread?.id&&!row.archived);
+  const personal=chat?.thread.id===channel?chat:undefined;
+  const rows=personal?.messages??(group&&identity.role==='PROFESSIONAL'?groups?.thread?.messages:undefined);
+  const item=rows?.find(row=>row.id===id&&!row.mine);
+  if(!item)return;
+  const text='body' in item?item.body:item.text;
+  const author='author' in item?item.author:personal?.label;
+  const current=()=>{
+    const next=session.snapshot();
+    return AppState.currentState==='active'&&next.step==='verified'&&next.approved&&next.identity===identity&&
+      (personal?next.chat===personal:next.groups===groups);
+  };
+  return {channel,message:{id,text,time:item.time,author},current,
+    async submit(reason:ReportReason){
+      if(!current())throw Error('chat-access');
+      await session.reportMessage(channel,id,reason);
+    }};
 }
+export type Selection=NonNullable<ReturnType<typeof selectReport>>;
