@@ -157,7 +157,7 @@ export default function App(){
   const [panel,setPanel]=useState<'absence'|'account'|'accountProfile'|'accountPreferences'|'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
   const [past,setPast]=useState<{filter:HistoryFilter;page:number;id?:number}>({filter:'COMPLETED',page:1});
   const [tab,setTab]=useState<WorkspaceTab>('day');
-  const [thread,enter]=useState<{id:string;page:number}>();
+  const [thread,enter]=useState<{id:string;page:number;fromPerson?:number}>();
   const [lastDrafts,setDrafts]=useState<Record<string,string>>({});
   const [groupsRoute,goGroups]=useState<'list'|'create'|{row:Group;chat:boolean}>();
   const [groupDrafts,draftGroup]=useState<Record<string,string>>({});
@@ -507,12 +507,25 @@ export default function App(){
       draft={lastDrafts[id]??''} change={text=>setDrafts(old=>({...old,[id]:text}))} send={send}
       file={file} pick={()=>{setReasonCode('');void attach(id);}}
       remove={()=>{setAttachment(undefined);setReasonCode('');}}
-      reload={()=>{if(!busy)void perform(()=>session.openChat(id));}} back={()=>inbox(page)}/>;
+      reload={()=>{if(!busy)void perform(()=>session.openChat(id));}} back={()=>{if(thread.fromPerson!==undefined)reopenPerson(thread.fromPerson,page);else inbox(page);}}/>;
   }
   function openPeople(page:number){
     if(busy)return;
     focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);
     void perform(()=>session.openLinks(page));
+  }
+  function reopenPerson(id:number,page:number){
+    if(busy||room||session.snapshot()!==state)return;
+    enter(undefined);setTab('people');
+    void perform(async()=>{
+      await session.openLinks(page);
+      const fresh=session.snapshot();
+      if(fresh.step!=='verified'||!fresh.approved)return;
+      const row=fresh.links?.rows.find(item=>item.id===id&&!item.pending);
+      if(!row)return;
+      focusPerson({link:{id,label:row.label,pending:false},page});
+      await session.openShared(id);
+    });
   }
   function visit(id:number){
     if(busy||state.step!=='verified'||session.snapshot()!==state||!state.links)return;
@@ -544,6 +557,16 @@ export default function App(){
     return <PersonScreen role={state.identity.role} person={link} error={error} refreshing={busy}
       shared={busy||error||state.shared?.id!==link.id?undefined:state.shared.file}
       closing={busy}
+      onWrite={!busy&&!error&&state.shared?.id===link.id?()=>{
+        if(room||session.snapshot()!==state)return;
+        void perform(async()=>{
+          await session.openPersonChat(link.id);
+          const current=session.snapshot();
+          if(current.step!=='verified'||!current.approved||!current.chat)return;
+          focusPerson(undefined);setTab('messages');
+          enter({id:current.chat.thread.id,page,fromPerson:link.id});
+        });
+      }:undefined}
       onClose={!error&&state.shared?.id===link.id?()=>{
         if(busy||room||session.snapshot()!==state)return;
         void perform(async()=>{

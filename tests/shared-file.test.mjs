@@ -152,3 +152,30 @@ test('refused, ambiguous and stale closures cannot be replayed from the previous
     assert.equal(calls.filter(row=>row.method==='POST').length,1);
   }
 });
+
+const thread={id:'00000000-0000-4000-8000-000000000005',type:'PRIVATE',participants:[{id:2},{id:34}]};
+test('write opens only an existing private thread for the verified link',async()=>{
+  const {session,calls}=await withFile(
+    [200,{results:[{...thread,type:'GROUP'}],next:'https://example.invalid'}],
+    [200,[thread]],[200,[{...link,patient_detail:{use_pseudonym:true,pseudonym:'Alias'}}]],
+    [200,thread],[200,[]]);
+  await session.openPersonChat(5);
+  assert.equal(session.snapshot().chat.thread.id,thread.id);
+  assert.equal(session.snapshot().chat.label,'Alias');
+  assert.equal(session.snapshot().shared,undefined);
+  assert.ok(calls.some(c=>c.path.endsWith('/conversations/?page=2')));
+  assert.ok(calls.every(c=>c.method==='GET'&&!c.path.includes('example.invalid')));
+});
+test('no automatic conversation creation or access after reassignment',async()=>{
+  const other={...thread,participants:[{id:2},{id:99}]};
+  for(const [steps,error] of [
+    [[[200,[other]]],/no-conversation/],
+    [[[200,[thread]],[200,[{...link,patient:99}]]],/access/],
+    [[[200,[thread]],[200,[link]],[200,other]],/chat-access/],
+  ]){
+    const {session,calls}=await withFile(...steps);
+    await assert.rejects(session.openPersonChat(5),error);
+    assert.equal(session.snapshot().chat,undefined);
+    assert.ok(calls.every(c=>c.method==='GET'&&!c.path.endsWith('/messages/')));
+  }
+});
