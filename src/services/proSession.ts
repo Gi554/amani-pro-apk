@@ -1045,6 +1045,21 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
   function openLinks(page=1){
     return work(async(access,previous,s)=>({links:await api.links(access,previous.identity.profileId,page,s)}));
   }
+  function closeLink(id:number){
+    return work(async(access,previous,s)=>{
+      const link=previous.links?.rows.find(row=>row.id===id&&!row.pending);
+      if(!link||previous.shared?.id!==id)throw Error('access');
+      const owner=previous.identity.profileId;
+      await api.closeLink(access,owner,link,s);
+      current(s);
+      const links=await api.links(access,owner,1,s).catch(error=>{
+        if(error instanceof Error&&error.message==='denied')throw error;
+        throw Error('link-check');
+      });
+      if(links.rows.some(row=>row.id===id))throw Error('link-check');
+      return {links,shared:undefined,chat:undefined,retryChat:undefined,inbox:undefined};
+    });
+  }
   function decideLink(id:number,decision:'accept'|'reject'){
     return work(async(access,previous,s)=>{
       const link=previous.links?.rows.find(item=>item.id===id);
@@ -1197,6 +1212,6 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
       }
     });
   }
-  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openActivity,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,watchShared,openShared,openLinks,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,absenceMeeting,absence,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
+  return {reportMessage,savePrice,openGroupThread,openGroups,openLibrary,archiveResource,unpublish,saveDraft,noticePreferences,openNotices,watchNotices,watchIncoming,answerIncoming,openWithdrawals,submitWithdrawal,fileClaim,openDisputes,openActivity,openEarnings,openEntry,audio,messageFile,resourceFile,prepareRoom,watchGroup,watchChat,openAlerts,openAlertChat,acknowledgeAlert,openInbox,openChat,watchShared,openShared,openLinks,closeLink,decideLink,openDay,chooseSlot,changeMeeting,changeSlot,absenceMeeting,absence,openHistory,openAgenda,savePresentation,addDocument,refresh,register,forgot,reset,login,verify,resend,unlock,logout,restore,lock,snapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
 }

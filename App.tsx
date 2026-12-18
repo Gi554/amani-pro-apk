@@ -10,7 +10,7 @@ import {InboxScreen,toChatError} from './src/screens/messages';
 import type {Upload} from './src/api/proApi';
 import {attachmentTypes,describeAttachment} from './src/services/messaging';
 
-import {PeopleScreen,RequestScreen,PersonScreen,toPeopleError,type PersonLink,type Decision} from './src/screens/people';
+import {PeopleScreen,RequestScreen,PersonScreen,toPeopleError,type PersonLink,type PeopleDone} from './src/screens/people';
 import {ApplicationScreen,DocumentsScreen,toApplicationError} from './src/screens/application';
 import {alertsEnabled} from './src/navigation/alertAccess';
 import {AlertScreen,AlertsScreen,toAlertError,type DistressAlert} from './src/screens/alerts';
@@ -173,7 +173,7 @@ export default function App(){
   const [kind,setKind]=useState<AgendaKind>('consultations');
   const [editor,edit]=useState<Editor>();
   const [person,focusPerson]=useState<{link:PersonLink;page:number}>();
-  const [decision,decided]=useState<Decision>();
+  const [decision,decided]=useState<PeopleDone>();
   const [done,setDone]=useState<AgendaDone>();
   useEffect(()=>{
     if(state.step!=='verified'||!state.approved){dismissReport();setPanel(undefined);edit(undefined);setDone(undefined);focusPerson(undefined);decided(undefined);enter(undefined);setFinance(undefined);setDesk(undefined);goGroups(undefined);}
@@ -543,6 +543,14 @@ export default function App(){
       }}/>;
     return <PersonScreen role={state.identity.role} person={link} error={error} refreshing={busy}
       shared={busy||error||state.shared?.id!==link.id?undefined:state.shared.file}
+      closing={busy}
+      onClose={!error&&state.shared?.id===link.id?()=>{
+        if(busy||room||session.snapshot()!==state)return;
+        void perform(async()=>{
+          await session.closeLink(link.id);
+          focusPerson(undefined);decided('close');
+        });
+      }:undefined}
       onBack={back} onRefresh={()=>void perform(async()=>{
         if(!state.links)await session.openLinks(page);
         await session.openShared(link.id);

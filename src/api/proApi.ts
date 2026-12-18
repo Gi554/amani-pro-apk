@@ -892,6 +892,24 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       if(!file.entries&&!file.results)throw Error('unavailable');
       return file;
     },
+    async closeLink(access:string,owner:number,link:Link,s:AbortSignal){
+      if(link.pending||!valid(link.id)||!valid(link.patient))throw Error('access');
+      const path='/api/connections/'+link.id+'/';
+      const matches=(row:Payload)=>row.id===link.id&&row.patient===link.patient&&
+        row.patient_user_id===link.user&&row.professional_id===owner;
+      const current=await request(path,s,undefined,access);
+      if(current.status===401)throw Error('denied');
+      if(current.status===429)throw Error('limited');
+      if(current.status>=500)throw Error('unavailable');
+      if(current.status!==200||!matches(current.data)||current.data.is_active!==true||
+        !['ACCEPTED','SYSTEM_LINKED','EMERGENCY'].includes(String(current.data.status)))throw Error('access');
+      const saved=await request(path+'close/',s,{},access).catch(()=>{throw Error('link-check');});
+      if(saved.status===401)throw Error('denied');
+      if(saved.status===403||saved.status===404)throw Error('access');
+      if(saved.status===400||saved.status===409)throw Error('close-refused');
+      if(saved.status!==200||!matches(saved.data)||saved.data.is_active!==false||saved.data.status!=='CLOSED')
+        throw Error('link-check');
+    },
     async decide(access:string,owner:number,link:Link,decision:'accept'|'reject',s:AbortSignal){
       if(!link.pending||!['accept','reject'].includes(decision))throw Error('link-changed');
       const url='/api/connections/'+link.id+'/';
