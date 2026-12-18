@@ -613,7 +613,7 @@ export default function App(){
     }
     if(groupsRoute.chat&&group.channel&&!group.archived){
       const key=group.channel;
-      return <GroupConversationScreen onReport={busy?undefined:message=>reviewMessage(key,message)} key={key} group={group} busy={busy} error={error}
+      return <GroupConversationScreen covered={!!report} onReport={busy?undefined:message=>reviewMessage(key,message)} key={key} group={group} busy={busy} error={error}
         live={state.live} messages={data?.thread?.id===id?data.thread.messages:undefined}
         draft={groupDrafts[key]??''} onChangeDraft={value=>draftGroup(old=>({...old,[key]:value}))}
         onSend={read} onReload={()=>read()} onBack={()=>{
@@ -793,10 +793,10 @@ export default function App(){
     </SafeAreaView>}
     {workspace&&visible&&!room&&editor&&agendaDetail()}
     {workspace&&visible&&!room&&person&&peopleDetail()}
-    {workspace&&visible&&!room&&thread&&<View style={{flex:1,display:report?'none':'flex'}}>{conversation()}</View>}
+    {workspace&&visible&&!room&&thread&&<View importantForAccessibility={report?'no-hide-descendants':'auto'} style={{flex:1,display:report?'none':'flex'}}>{conversation()}</View>}
     {workspace&&visible&&!room&&finance&&financeDetail()}
     {workspace&&visible&&!room&&desk&&alertDetail()}
-    {workspace&&visible&&!room&&groupsRoute&&<View style={{flex:1,display:report?'none':'flex'}}>{groupPage()}</View>}
+    {workspace&&visible&&!room&&groupsRoute&&<View importantForAccessibility={report?'no-hide-descendants':'auto'} style={{flex:1,display:report?'none':'flex'}}>{groupPage()}</View>}
     {workspace&&visible&&!room&&report&&(thread||groupsRoute)&&
       <ReportScreen key={report.target.message.id} message={report.target.message}
         sending={busy} done={report.done} error={report.target.current()?report.error:'chat-access'}

@@ -26,7 +26,7 @@ export function Conversation({reporting,onReport,id,chat,live,busy,reason,draft,
     try{void send(describeAttachment(file)).then(ok=>{if(ok)remove();});}
     catch{warn('file');}
   }
-  return <ConversationScreen onReport={ready&&voice?.state.phase!=='recording'?onReport:undefined} chat={chat} busy={busy} live={live}
+  return <ConversationScreen covered={reporting} onReport={ready&&voice?.state.phase!=='recording'?onReport:undefined} chat={chat} busy={busy} live={live}
     error={problem||reason?toChatError(problem||reason):undefined} onBack={back} onReload={reload}
     draft={draft} onChangeDraft={change} onSend={text=>void send(text).then(ok=>{if(ok)change('');})}
     file={file} onPickFile={pick} onRemoveFile={remove} onSendFile={sendFile}

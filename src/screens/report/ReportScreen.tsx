@@ -85,7 +85,7 @@ export function ReportScreen({
   if (stop) {
     return (
       <PlainPage onBack={back} backDisabled={busy} heading="Conversation">
-        <ProText variant="title">{stopTitle[stop]}</ProText>
+        <ProText variant="title" accessibilityLiveRegion="assertive">{stopTitle[stop]}</ProText>
         <Notice message={reportErrorMessage(stop)} />
         <Button label="Retour à la conversation" disabled={busy} onPress={onBack} />
       </PlainPage>
@@ -93,11 +93,13 @@ export function ReportScreen({
   }
   return (
     <PlainPage onBack={back} backDisabled={busy} heading="Conversation">
-      <ProText variant="title">Signaler ce message</ProText>
+      <ProText variant="title" accessibilityLiveRegion="polite">
+        {review && reason ? 'Vérifier le signalement' : 'Signaler ce message'}
+      </ProText>
       <Quoted message={message} />
       {review && reason ? (
         <>
-          <View accessible>
+          <View accessible accessibilityLabel={`Motif choisi, ${reason}`}>
             <ProText variant="caption" color="inkMuted">
               Motif
             </ProText>
@@ -155,7 +157,6 @@ function Quoted({ message }: { message: ReportedMessage }) {
   const { colors } = useTheme();
   return (
     <View
-      accessible
       style={{
         gap: spacing.xxs,
         padding: spacing.md,
@@ -165,7 +166,7 @@ function Quoted({ message }: { message: ReportedMessage }) {
       }}
     >
       <ProText variant="captionStrong">{message.author ?? 'Personne suivie'}</ProText>
-      <ProText numberOfLines={6}>{message.text}</ProText>
+      <ProText>{message.text}</ProText>
       <ProText variant="caption" color="inkMuted">
         {`${dateName(message.time)}, ${clock(message.time)}`}
       </ProText>

@@ -64,6 +64,7 @@ export interface ConversationScreenProps {
   onSendFile?: () => void;
   onRemoveFile?: () => void;
   onOpenSettings?: () => void;
+  covered?: boolean;
   onBack: () => void;
 }
 
@@ -88,11 +89,12 @@ export function ConversationScreen({
   onSendFile,
   onRemoveFile,
   onOpenSettings,
+  covered = false,
   onBack,
 }: ConversationScreenProps) {
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
-  useBack(onBack);
+  useBack(onBack, !covered);
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(true);
