@@ -23,6 +23,7 @@ type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:Agenda
 import {NoticesScreen,NoticeSettingsScreen,toNoticeError} from './src/screens/notices';
 
 import {ActivityScreen,monthOf} from './src/screens/activity';
+import {AccountScreen} from './src/screens/account';
 import {SpaceScreen,type SpacePage} from './src/screens/space';
 import {ResourcePanel,type FileProblem,type ResourceForm} from './src/navigation/ResourcePanel';
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
@@ -124,7 +125,7 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
-  const [panel,setPanel]=useState<'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
+  const [panel,setPanel]=useState<'account'|'accountProfile'|'accountPreferences'|'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
   const [past,setPast]=useState<{filter:HistoryFilter;page:number;id?:number}>({filter:'COMPLETED',page:1});
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
@@ -160,15 +161,15 @@ export default function App(){
   const pricingPage=state.step==='verified'&&state.approved&&section==='home'&&tab==='space'&&panel==='pricing'&&!!state.pricing;
   const [savingProfile,holdProfile]=useState<{owner:string;profile:Profile}>();
   const profilePage=state.step==='verified'&&!!state.presentation&&
-    (section==='profile'||(section==='home'&&tab==='space'&&panel==='profile'&&state.approved));
+    (section==='profile'||(section==='home'&&tab==='space'&&(panel==='profile'||panel==='accountProfile')&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if(panel==='history'||panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if((panel==='account'&&section==='home')||panel==='accountPreferences'||panel==='history'||panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
         else if(section==='profile')navigate('application');
-        else if(state.approved){navigate('home');select('day');}
+        else if(state.approved){navigate('home');if(panel!=='account')select('day');}
         else return false;
       }
       return true;
@@ -345,7 +346,7 @@ export default function App(){
   }
   function space(){
     if(state.step!=='verified'||!state.approved)return null;
-    const pages:SpacePage[]=['earnings','activity','resources','pricing','claims','notices','application'];
+    const pages:SpacePage[]=['earnings','activity','resources','pricing','claims','notices','account','application'];
     if(state.presentation)pages.push('profile');
     if(state.identity.role==='PROFESSIONAL')pages.push('groups');
     if(payoutTestEnabled)pages.push('withdrawals');
@@ -380,9 +381,13 @@ export default function App(){
     });
     return confirmed;
   }
+  function returnToAccount(){
+    if(busy||room||session.snapshot()!==state||state.step!=='verified'||!state.approved)return;
+    navigate('home');setPanel('account');
+  }
   function settings(key?:import('./src/api/proApi').NoticeChoice){
     if(busy||room||session.snapshot()!==state||state.step!=='verified'||!state.approved)return;
-    setPanel('preferences');
+    setPanel(panel==='account'||panel==='accountPreferences'?'accountPreferences':'preferences');
     void perform(()=>session.noticePreferences(key),key?'Réglage enregistré.':'');
   }
   function notifications(page=1,read?:number){
@@ -761,7 +766,7 @@ export default function App(){
       <ProfileScreen role={state.identity.role} busy={busy} error={reasonCode?toProfileError(reasonCode):undefined}
         heading={section==='profile'?'Mon dossier':'Espace'}
         profile={savingProfile?.owner===owner?savingProfile.profile:state.presentation}
-        onBack={()=>{if(!busy){if(section==='profile')navigate('application');else select('space');}}}
+        onBack={()=>{if(!busy){if(section==='profile')navigate('application');else if(panel==='accountProfile')returnToAccount();else select('space');}}}
         onReload={()=>{if(!busy)void perform(session.refresh);}}
         onSave={(base,next)=>{
           if(busy||session.snapshot()!==state||!state.presentation)return;
@@ -790,9 +795,14 @@ export default function App(){
         onReload={()=>history(past.filter,past.page,past.id)}
         onBack={()=>{if(!busy){setPast({filter:past.filter,page:past.page});setReasonCode('');setNotice('');}}}/>
     )}
-    {workspace&&visible&&panel==='preferences'&&state.step==='verified'&&state.approved&&!room&&
+    {workspace&&visible&&panel==='account'&&section==='home'&&state.step==='verified'&&state.approved&&!room&&
+      <AccountScreen role={state.identity.role}
+        onOpenProfile={state.presentation?()=>{if(!busy&&session.snapshot()===state)setPanel('accountProfile');}:undefined}
+        onOpenApplication={()=>{if(!busy&&session.snapshot()===state)navigate('application');}}
+        onOpenNoticeSettings={()=>settings()} onBack={()=>select('space')}/>}
+    {workspace&&visible&&(panel==='preferences'||panel==='accountPreferences')&&state.step==='verified'&&state.approved&&!room&&
       <NoticeSettingsScreen preferences={state.preferences} busy={busy} error={reasonCode?toNoticeError(reasonCode):undefined}
-        onBack={()=>notifications()} onReload={()=>settings()} onToggle={settings}/>}
+        onBack={panel==='accountPreferences'?returnToAccount:()=>notifications()} onReload={()=>settings()} onToggle={settings}/>}
     {workspace&&visible&&panel==='notices'&&state.step==='verified'&&state.approved&&!room&&
       <NoticesScreen notices={state.notices} role={state.identity.role} fresh={newNotice} refreshing={busy}
         error={reasonCode?toNoticeError(reasonCode):undefined} onOpenPage={page=>notifications(page)}
@@ -807,7 +817,7 @@ export default function App(){
           load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
           remove={()=>{setRestored(undefined);chooseResource(undefined);}}
           save={input=>changeResource(()=>session.saveDraft(input))}/>}
-    {workspace&&visible&&panel!=='history'&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {workspace&&visible&&panel!=='account'&&panel!=='accountPreferences'&&panel!=='history'&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
