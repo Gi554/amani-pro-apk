@@ -5,7 +5,8 @@ export class RTCPeerConnection {
   handlers={};
   receivers=['audio','video'].map(kind=>({track:{kind,enabled:true}}));
   getReceivers(){return this.receivers;}
-  constructor(){pc=this;}
+  constructor(config){pc=this;this.config=config;}
+  setConfiguration(config){this.config=config;}
   addEventListener(name,fn){this.handlers[name]=fn;}
   change(state){this.connectionState=state;this.handlers.connectionstatechange();}
   addTransceiver(){return {sender:{async replaceTrack(track){this.track=track;}}};}

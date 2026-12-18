@@ -101,5 +101,8 @@ export function createCalls(get:Get,post:Post,cancel?:(id:string)=>Promise<void>
   async function withdraw(id:string){
     if(withdrawPending&&(await detail(id)).status==='pending')await withdrawPending(id);
   }
-  return {detail,withdraw,start,incoming,action,signals,sendSignal};
+  function relay(id:string,signal:AbortSignal){
+    return get(root+'turn-credentials/'+uuid(id)+'/',signal);
+  }
+  return {detail,withdraw,start,incoming,action,signals,sendSignal,relay};
 }
