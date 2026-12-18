@@ -346,3 +346,34 @@ test('activity opens from Space, clears the previous year on month change and re
   failed.onBack();
   assert.ok(screen('SpaceScreen'));
 });
+
+test('account keeps profile and notification settings inside the privacy route',async()=>{
+  const calls=[];
+  const screen=app({noticePreferences:async key=>calls.push(key)},false,false,{presentation:{bio:'Test'}});
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('space');
+  assert.ok(screen('SpaceScreen').pages.includes('account'));
+  screen('SpaceScreen').onOpen('account');
+  screen('AccountScreen').onOpenProfile();
+  screen('ProfileScreen').onBack();
+  screen('AccountScreen').onOpenNoticeSettings();await tick();
+  screen('NoticeSettingsScreen').onToggle('messages');await tick();
+  screen('NoticeSettingsScreen').onBack();
+  assert.deepEqual(calls,[undefined,'messages']);
+  screen('AccountScreen').onBack();
+  assert.ok(screen('SpaceScreen'));
+});
+
+test('volunteer account omits missing profile and links to credentials',async()=>{
+  const screen=app({},false,false,{role:'VOLUNTEER'});
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('space');
+  screen('SpaceScreen').onOpen('account');
+  const account=screen('AccountScreen');
+  assert.equal(account.role,'VOLUNTEER');
+  assert.equal(account.onOpenProfile,undefined);
+  account.onOpenApplication();
+  screen('ApplicationScreen').onOpenDocuments();
+  screen('DocumentsScreen').onBack();
+  assert.ok(screen('ApplicationScreen'));
+});

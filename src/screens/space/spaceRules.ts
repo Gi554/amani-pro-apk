@@ -14,6 +14,7 @@ export type SpacePage =
   | 'claims'
   | 'alerts'
   | 'notices'
+  | 'account'
   | 'application';
 
 interface Tile extends Pick<DeskTileProps, 'art' | 'label' | 'detail'> {
@@ -60,6 +61,7 @@ export function spaceMenu(
     { page: 'claims', icon: 'talk', label: 'Mes réclamations', detail: 'Un montant à vérifier' },
   ];
   const account: Row[] = [
+    { page: 'account', icon: 'lock', label: 'Compte et confidentialité', detail: 'Profil, dossier et notifications' },
     { page: 'alerts', icon: 'alert', label: 'Alertes de détresse', detail: 'Celles qui vous sont adressées' },
     {
       page: 'notices',
