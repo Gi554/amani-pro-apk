@@ -5,6 +5,9 @@ on:
     paths:
       - 'modules/**'
       - 'app.json'
+      - 'app.config.js'
+      - 'deployment.cjs'
+      - 'tests/android-permissions.test.mjs'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/check-permissions.mjs'
@@ -32,6 +35,6 @@ jobs:
           java-version: '17'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install expo prebuild --platform android --no-install
-      - run: bash gradlew :amani-voice:compileDebugKotlin :app:processReleaseMainManifest --no-daemon --max-workers=2
+      - run: bash gradlew :amani-voice:compileReleaseKotlin :app:processReleaseMainManifest --no-daemon --max-workers=2
         working-directory: android
       - run: node scripts/check-permissions.mjs
