@@ -4,6 +4,7 @@ import type { Decision, PeopleDone, Role } from './peopleRules';
 const errors = {
   'link-changed': 'Cette demande a changé entre-temps. Relisez la liste avant de décider.',
   'link-check': 'La décision n’est pas confirmée. Relisez la liste avant de recommencer.',
+  'close-refused': 'Le suivi n’a pas pu être arrêté. Vérifiez les rendez-vous en cours et actualisez la liste.',
   'link-busy': 'Un rendez-vous est encore ouvert. Terminez-le ou annulez-le avant d’arrêter le suivi.',
   access: 'Vous n’avez plus accès à ce dossier. Le suivi ou le partage a pu prendre fin.',
   denied: 'Cette action n’est pas autorisée pour ce compte.',

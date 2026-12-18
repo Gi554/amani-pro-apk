@@ -96,7 +96,7 @@ export function PersonScreen({
       {ending && onClose && !lost ? (
         <ConfirmPanel
           title="Arrêter ce suivi ?"
-          message="Vous n’aurez plus accès à ce dossier ni à la conversation. Pour reprendre, cette personne devra envoyer une nouvelle demande."
+          message="Vous perdrez l’accès au dossier et aux échanges liés à ce suivi. Cette action n’annule aucun rendez-vous."
           confirmLabel="Oui, arrêter"
           busy={closing}
           onConfirm={() => {

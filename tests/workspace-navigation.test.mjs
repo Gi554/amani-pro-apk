@@ -15,7 +15,7 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   const state={step:'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={},effects=[];
   if(life){life.state=state;state.presentation=life.presentation;state.pricing=life.pricing;if(life.role)state.identity.role=life.role;}
-  const session={watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
+  const session={watchShared:()=>{},watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
     openDisputes:page=>{state.disputes={page};},fileClaim:input=>{state.claimReceipt='DIS-1';state.claimOperation=input.operation;},...overrides};
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
@@ -424,4 +424,21 @@ test('group report guards double presses and dismissal, leaving the draft intact
   report.onSubmit('Contenu inapproprié');
   assert.deepEqual(sent,['Contenu inapproprié']);
   assert.equal(screen('GroupConversationScreen').draft,'Brouillon');
+});
+
+test('closing a reviewed file returns to the people list only after confirmation',async()=>{
+  const life={};
+  const closed=[];
+  const screen=app({
+    openLinks:async()=>{life.state.links={page:1,rows:[{id:5,label:'Alias',pending:false}]};},
+    openShared:async id=>{life.state.shared={id,file:{entries:[],results:[]}};},
+    closeLink:async id=>{closed.push(id);life.state.shared=undefined;life.state.links={rows:[],page:1};},
+  },false,false,life);
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('people');await tick();
+  screen('PeopleScreen').onOpenPerson(5);await tick();
+  assert.deepEqual(closed,[]);
+  screen('PersonScreen').onClose();await tick();
+  assert.deepEqual(closed,[5]);
+  assert.equal(screen('PeopleScreen').done,'close');
 });

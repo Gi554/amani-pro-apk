@@ -117,3 +117,38 @@ test('leaving or locking cancels scheduled checks',async t=>{
   assert.equal(calls.length,count);
   assert.equal(session.snapshot().shared,undefined);
 });
+
+const closed={...link,status:'CLOSED',is_active:false};
+async function withFile(...steps){
+  const ctx=await setup(profile,...initial,[200,[entry]],[200,[result]],[200,profile],...steps);
+  await ctx.session.openLinks();
+  await ctx.session.openShared(5);
+  return ctx;
+}
+test('closing a follow-up checks the link, submits once and clears the shared file',async()=>{
+  const {session,calls}=await withFile([200,link],[200,closed],[200,[]]);
+  const attempt=session.closeLink(5);
+  await assert.rejects(session.closeLink(5),/busy/);
+  await attempt;
+  assert.equal(session.snapshot().shared,undefined);
+  assert.deepEqual(session.snapshot().links.rows,[]);
+  assert.deepEqual(calls.filter(row=>row.method!=='GET').map(row=>[row.method,row.path.split('/api/')[1]]),
+    [['POST','connections/5/close/']]);
+});
+test('a different patient, professional or inactive link cannot be closed',async()=>{
+  for(const change of [{patient:22},{patient_user_id:10},{professional_id:33},{status:'PENDING'},{is_active:false}]){
+    const {session,calls}=await withFile([200,{...link,...change}]);
+    await assert.rejects(session.closeLink(5),/access/);
+    assert.ok(calls.every(row=>row.method==='GET'));
+  }
+});
+test('refused, ambiguous and stale closures cannot be replayed from the previous file',async()=>{
+  for(const [reply,rows,error] of [[[400,{}],[],/close-refused/],[[502,{}],[],/link-check/],
+    [[200,{...closed,id:9}],[],/link-check/],[[200,closed],[link],/link-check/]]){
+    const {session,calls}=await withFile([200,link],reply,...(rows.length?[[200,rows]]:[]),[200,profile]);
+    await assert.rejects(session.closeLink(5),error);
+    assert.equal(session.snapshot().shared,undefined);
+    await assert.rejects(session.closeLink(5),/access/);
+    assert.equal(calls.filter(row=>row.method==='POST').length,1);
+  }
+});
