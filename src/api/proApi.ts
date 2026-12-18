@@ -222,6 +222,8 @@ function pastSession(row:Payload,filter:HistoryFilter,profile:number,user:number
 }
 
 export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
+  // Retain the original sender and type for verification without exposing them to the UI.
+  const origins=new WeakMap<object,{sender:number;kind:string}>();
   async function request(path: string, signal: AbortSignal, body?: Payload|FormData, access?: string, method?: 'PATCH'|'DELETE'): Promise<Reply> {
     if (!path.startsWith('/api/') || path.includes('\\') || new URL(path, origin).origin !== origin ||
         !new URL(path, origin).pathname.startsWith('/api/')) throw Error('invalid-path');
@@ -299,6 +301,8 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
       const path='/api/messaging/messages/'+target.id+'/';
       const {status,data}=await request(path,s,undefined,access);
       const text='body' in target?target.body:target.text;
+      const origin=origins.get(target);
+      if(!origin||origin.sender!==data.sender_id||origin.kind!==data.type)throw Error('chat-access');
       if(status!==200||data.id!==target.id||data.conversation!==channel||data.sender_id===user||
         typeof data.sender_id!=='number'||!senders.includes(data.sender_id)||instant(data.created_at)!==target.time||
         (data.type==='TEXT'?data.content!==text:text!=='Contenu multimédia')||s.aborted)throw Error('chat-access');
@@ -344,6 +348,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         const content=row.type==='TEXT'&&typeof row.content==='string'?row.content:'Contenu multimédia';
         const attachment=row.type==='IMAGE'||row.type==='VIDEO'||row.type==='FILE'?row.type:undefined;
         messages.push({id:row.id,audio:row.type==='AUDIO',...(attachment?{attachment}:{}),mine:row.sender_id===user,body:content,time});
+        origins.set(messages[messages.length-1]!,{sender:row.sender_id,kind:row.type});
       }
       return {label,thread:fresh,messages:messages.sort((a,b)=>a.time-b.time)};
     },
@@ -788,6 +793,7 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         const author=message.sender_id===user?'Vous':groups.contacts.find(c=>c.user===message.sender_id)?.label??'Participant';
         messages.push({id:message.id,time,mine:message.sender_id===user,author:message.sender_id!==user&&author==='Vous'?'Participant':author,text:message.type==='TEXT'&&typeof message.content==='string'?
           message.content:'Contenu multimédia'});
+        origins.set(messages[messages.length-1]!,{sender:message.sender_id,kind:message.type});
       }
       return {...groups,thread:{id,messages:messages.sort((a,b)=>a.time-b.time)}};
     },
