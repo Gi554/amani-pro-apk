@@ -76,3 +76,6 @@ const patientList=await patientNotices.list();
 assert.deepEqual(patientList.map(row=>[row.id,row.read]),[[8,false]]);
 assert.equal((await patientNotices.markRead(8)).read,true);
 console.log('Patient and Pro read receipts isolated OK');
+
+// Keep the standalone scenarios isolated from this file's mock variables.
+await import('./check-live-patient-pro.mjs');
