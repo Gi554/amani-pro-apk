@@ -12,6 +12,7 @@ import {
   Cup,
   DeskBell,
   Envelope,
+  Flag,
   Folder,
   Gathering,
   Glasses,
@@ -173,6 +174,13 @@ const scenes = {
     <>
       <Bubble x={142} y={86} scale={1} rotate={-6} />
       <Bubble x={274} y={138} scale={0.98} rotate={5} voice />
+    </>
+  ),
+  /** Un message mis de côté pour la modération. */
+  report: (
+    <>
+      <Bubble x={150} y={130} scale={1.2} rotate={-6} />
+      <Flag x={290} y={132} scale={1.04} rotate={8} />
     </>
   ),
   /** Deux fauteuils face à face. */

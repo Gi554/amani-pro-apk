@@ -522,6 +522,29 @@ export function SideTable(props: DeskObjectProps) {
   );
 }
 
+/** Fanion planté sur un socle : un message mis de côté pour être relu. */
+export function Flag(props: DeskObjectProps) {
+  const cloth = 'M0 -74C22 -86 38 -62 64 -74V-28C38 -16 22 -40 0 -28Z';
+  return (
+    <Placed
+      {...props}
+      shadow={
+        <>
+          <Rect x={-6} y={-82} width={12} height={138} rx={6} fill={c.shadow} />
+          <Path d={cloth} fill={c.shadow} />
+          <Circle cy={58} r={24} fill={c.shadow} />
+        </>
+      }
+    >
+      <Circle cy={58} r={24} fill={c.violetDeep} />
+      <Circle cy={58} r={14} fill={c.violet} />
+      <Path d={cloth} fill={c.mango} />
+      <Path d="M14 -58C26 -62 36 -50 50 -54" fill="none" stroke={c.straw} strokeWidth={5} strokeLinecap="round" />
+      <Rect x={-6} y={-82} width={12} height={138} rx={6} fill={c.lavender} />
+    </Placed>
+  );
+}
+
 /** Sonnette de comptoir, silencieuse. */
 export function DeskBell(props: DeskObjectProps) {
   return (
