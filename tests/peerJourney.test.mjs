@@ -157,3 +157,29 @@ test('a temporary server outage does not terminate an otherwise valid call',asyn
   assert.ok(!pc.closed);
   assert.ok(!states.includes('ended'));
 });
+
+for(const enabled of [false,true]){
+  test('TURN before signaling with preview flag '+enabled,async t=>{
+    const old=process.env.EXPO_PUBLIC_AMANI_TURN;
+    if(enabled)process.env.EXPO_PUBLIC_AMANI_TURN='1';
+    else delete process.env.EXPO_PUBLIC_AMANI_TURN;
+    t.after(()=>{if(old===undefined)delete process.env.EXPO_PUBLIC_AMANI_TURN;else process.env.EXPO_PUBLIC_AMANI_TURN=old;});
+    const requests=[],offers=[];
+    const peer=createPeer({
+      detail:async()=>call,signals:async()=>[],
+      relay:async id=>{
+        requests.push(id);
+        return {status:200,data:{call_id:id,urls:['turn:relay.invalid:3478'],ttl_seconds:600,
+          username:'demo',credential:'example'}};
+      },
+      sendSignal:async(_,type)=>offers.push({type,servers:pc.config.iceServers})
+    },true,{state:()=>{},remote:()=>{},failed:assert.fail});
+    t.after(()=>peer.stop());
+    await peer.start(call,true,2);
+    assert.deepEqual(requests,enabled?[call.id]:[]);
+    assert.equal(offers[0].type,'offer');
+    assert.equal(offers[0].servers.length,enabled?2:1);
+    assert.match(offers[0].servers[0].urls[0],/^stun:/);
+    if(enabled)assert.equal(offers[0].servers[1].credential,'example');
+  });
+}

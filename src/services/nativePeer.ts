@@ -1,3 +1,4 @@
+import {turnLease} from './turnLease';
 import {callResume,lostAccess,sameCall} from './callResume';
 import {callRecovery} from './callRecovery';
 import {captureGuard} from './captureGuard';
@@ -11,7 +12,11 @@ export type Kind='audio'|'video';
 export function createPeer(api:Calls,video:boolean,events:{
   state:(state:string)=>void;remote:(url:string)=>void;failed:()=>void;
 },ringing?:()=>number){
-  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+  const stun=()=>({urls:['stun:stun.l.google.com:19302']});
+  const pc=new RTCPeerConnection({iceServers:[stun()]});
+  const relay=process.env.EXPO_PUBLIC_AMANI_TURN==='1'
+    ?turnLease(api.relay,server=>pc.setConfiguration({iceServers:[stun(),server]}))
+    :undefined;
   const stream=new MediaStream();
   const sources:Partial<Record<Kind,MediaStream>>={};
   const senders:Partial<Record<Kind,RTCRtpSender>>={};
@@ -30,6 +35,7 @@ export function createPeer(api:Calls,video:boolean,events:{
     silence();
     if(!established)return;
     generation++;
+    relay?.cancel();
     resume.pause();
     events.state('paused');
   }
@@ -65,6 +71,7 @@ export function createPeer(api:Calls,video:boolean,events:{
   function stop(){
     if(closed)return;
     closed=true;
+    relay?.cancel();
     resume.stop();
     recovery.stop();
     controller.abort();
@@ -93,6 +100,11 @@ export function createPeer(api:Calls,video:boolean,events:{
   }
   async function start(call:Ring,caller:boolean,remote:number){
     if(closed)return;
+    if(relay){
+      try{await relay.update(call.id);}
+      catch{stop();events.state('ended');return;}
+      if(closed)return;
+    }
     recovery.waitFor(call.status);
     const send=async(kind:'offer'|'answer'|'ice_candidate',value:Record<string,unknown>)=>{
       if(!closed)await api.sendSignal(call.id,kind,value);
@@ -164,6 +176,11 @@ export function createPeer(api:Calls,video:boolean,events:{
         }
         if(!sameCall(call,current)||!['pending','active'].includes(current.status)||(answered&&current.status!=='active')){
           endSession();return;
+        }
+        if(relay){
+          await relay.update(call.id);
+          if(closed)return;
+          if(version!==generation){timer=setTimeout(poll,3500);return;}
         }
         if(current.status==='active')answered=true;
         recovery.waitFor(current.status);
