@@ -4,7 +4,7 @@ import { Button, DeskScene, Monogram, Notice, ProText, useBack } from '../../com
 import { spacing, TableSurface, useTheme } from '../../theme';
 import { mediaLabel, personName, problems } from './roomMessages';
 import type { Media } from './roomRules';
-import { Wave } from './Wave';
+import { CallingWaves } from './CallingWaves';
 
 export interface IncomingCallScreenProps {
   media: Media;
@@ -60,14 +60,10 @@ function Incoming({
         <ProText variant="reading" color="inkMuted" accessibilityLiveRegion="assertive">
           {mediaLabel[media]}
         </ProText>
-        <View
-          importantForAccessibility="no-hide-descendants"
-          style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
-        >
-          <Wave width={64} />
+        {/* Les ondes s'arrêtent dès que l'on répond ou refuse. */}
+        <CallingWaves active={!answering && !failed}>
           <Monogram pseudonym={name} size={112} />
-          <Wave width={64} />
-        </View>
+        </CallingWaves>
         <ProText variant="title" align="center">
           {personName(name)}
         </ProText>

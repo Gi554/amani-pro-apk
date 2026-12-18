@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, DeskScene, Loading, ProText } from '../../components';
 import { spacing, TableSurface, useTheme } from '../../theme';
 import { duration, spokenDuration } from '../messages/chatRules';
+import { RecordingWave } from './RecordingWave';
 
 export interface RecordingViewProps {
   /** Autorisation en cours, micro ouvert, ou fichier en préparation. */
@@ -70,6 +71,7 @@ function Table({ phase, limitMs, onFinish, onCancel }: RecordingViewProps) {
           >
             {duration(elapsed)}
           </ProText>
+          <RecordingWave active={recording} />
           <ProText align="center" accessibilityLiveRegion="polite">
             Enregistrement en cours
           </ProText>
