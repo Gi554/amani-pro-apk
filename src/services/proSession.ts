@@ -552,6 +552,7 @@ export function createProSession(api:ReturnType<typeof createProApi>,vault:Vault
     }
     stopChat?.();
     stopChat=stop;
+    if(state.live!==undefined)update({...state,live:undefined});
     function active(){
       return !s.aborted&&foreground()&&state.step==='verified'&&state.approved&&state.identity.userId===identity.userId&&state.identity.profileId===identity.profileId&&selected();
     }

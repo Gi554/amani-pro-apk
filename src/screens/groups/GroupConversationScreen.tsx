@@ -8,6 +8,8 @@ import {
   IconButton,
   Loading,
   Notice,
+  ConnectionBanner,
+  UncertainSend,
   ProText,
   useBack,
 } from '../../components';
@@ -46,7 +48,7 @@ export function GroupConversationScreen({
   group,
   messages: received,
   onReport,
-  live = false,
+  live,
   busy = false,
   error,
   draft,
@@ -127,6 +129,7 @@ export function GroupConversationScreen({
           />
         ) : null}
       </View>
+      {open && live === false && verdict !== 'unknown' ? <ConnectionBanner state="reconnecting" /> : null}
       <ScrollView
         ref={scroll}
         maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
@@ -210,11 +213,7 @@ export function GroupConversationScreen({
           }}
         >
           {verdict === 'unknown' ? (
-            <Notice
-              title="Envoi non confirmé"
-              message={groupErrorMessage('group-message-check')}
-              action={{ label: 'Vérifier la discussion', onPress: onReload, disabled: busy }}
-            />
+            <UncertainSend kind="message" checking={busy} onCheck={onReload} />
           ) : verdict && pending ? (
             <Notice
               icon={verdict === 'found' ? 'check' : 'alert'}

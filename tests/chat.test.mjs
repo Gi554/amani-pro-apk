@@ -92,6 +92,12 @@ test('live events reload verified history and close on lock without leaking the 
   await tick();
   assert.equal(session.snapshot().live,true);
   assert.equal(session.snapshot().chat.messages[0].body,'Reçu');
+  socket.onclose();
+  assert.equal(session.snapshot().live,false);
+  const stopAgain=session.watchChat(id);
+  t.after(stopAgain);
+  assert.equal(session.snapshot().live,undefined);
+  await tick();
   const count=calls.length;
   session.lock();
   assert.ok(socket.closed);
