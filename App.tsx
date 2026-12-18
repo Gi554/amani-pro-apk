@@ -18,6 +18,7 @@ import {Workspace} from './src/navigation/DayPanel';
 import {createCalls} from './src/services/calls';
 import {AppointmentRoom,type Room} from './src/navigation/AppointmentRoom';
 import {HistoryScreen,HistoryEntryScreen,toHistoryError,type HistoryFilter} from './src/screens/history';
+import {AbsenceScreen,type AbsenceRange} from './src/screens/absence';
 import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type AgendaDone,type AgendaEntry} from './src/screens/agenda';
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesScreen,NoticeSettingsScreen,toNoticeError} from './src/screens/notices';
@@ -125,7 +126,7 @@ export default function App(){
   const [visible,setVisible]=useState(AppState.currentState==='active');
   const sequence=useRef(0);
 
-  const [panel,setPanel]=useState<'account'|'accountProfile'|'accountPreferences'|'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
+  const [panel,setPanel]=useState<'absence'|'account'|'accountProfile'|'accountPreferences'|'profile'|'pricing'|'resources'|'notices'|'preferences'|'history'>();
   const [past,setPast]=useState<{filter:HistoryFilter;page:number;id?:number}>({filter:'COMPLETED',page:1});
   const [tab,setTab]=useState<WorkspaceTab>('day');
   const [thread,enter]=useState<{id:string;page:number}>();
@@ -164,7 +165,7 @@ export default function App(){
     (section==='profile'||(section==='home'&&tab==='space'&&(panel==='profile'||panel==='accountProfile')&&state.approved));
   const workspace=state.step==='verified'&&((state.approved&&section==='home')||section==='profile');
   useEffect(()=>{
-    if((panel==='account'&&section==='home')||panel==='accountPreferences'||panel==='history'||panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
+    if(panel==='absence'||(panel==='account'&&section==='home')||panel==='accountPreferences'||panel==='history'||panel==='resources'||panel==='notices'||panel==='preferences'||pricingPage||profilePage||state.step!=='verified'||section==='documents'||(section==='home'&&(tab==='day'||!!room||!!editor||!!person||!!thread||!!finance||!!desk||!!groupsRoute)))return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!busy){
         if(section==='home')select(tab==='space'&&panel?'space':'day');
@@ -424,6 +425,13 @@ export default function App(){
         edit({kind:'consultations',entry});
       });
     }else if(next==='agenda')openList(detail==='slots'?'slots':'consultations');
+  }
+  const [absencePhase,setAbsencePhase]=useState<'dates'|'review'|'apply'>('dates');
+  function reviewAbsence(range:AbsenceRange,ids?:readonly number[]){
+    if(panel!=='absence'||busy||room||session.snapshot()!==state||state.step!=='verified'||!state.approved)return;
+    if(ids&&absencePhase!=='review')return;
+    setAbsencePhase(ids?'apply':'review');
+    void perform(()=>session.absence(range,ids));
   }
   function history(filter:HistoryFilter,page:number,id?:number){
     if(busy||room||state.step!=='verified'||!state.approved||session.snapshot()!==state)return;
@@ -784,6 +792,24 @@ export default function App(){
           holdPrice({owner,pricing:state.pricing});
           void perform(()=>session.savePrice(base,change)).finally(()=>holdPrice(undefined));
         }}/>}
+    {workspace&&visible&&panel==='absence'&&state.step==='verified'&&state.approved&&!room&&
+      <AbsenceScreen checking={busy&&absencePhase==='review'} applying={busy&&absencePhase==='apply'}
+        error={reasonCode?toAgendaError(reasonCode):undefined}
+        check={absencePhase==='dates'||reasonCode||(busy&&absencePhase==='review')?undefined:state.absence?.check}
+        result={absencePhase==='apply'&&!busy&&!reasonCode?state.absence?.result:undefined}
+        onOpenMeeting={id=>{
+          if(busy||session.snapshot()!==state||!state.absence?.check.meetings.some(row=>row.id===id))return;
+          void perform(async()=>{
+            await session.absenceMeeting(id);
+            const current=session.snapshot();
+            if(current.step!=='verified'||!current.approved)return;
+            const entry=current.agenda?.entries.find(row=>row.id===id);
+            if(!entry)throw Error('agenda-conflict');
+            setPanel(undefined);setKind('consultations');edit({kind:'consultations',entry});
+          });
+        }}
+        onCheck={range=>reviewAbsence(range)} onApply={reviewAbsence}
+        onBack={()=>{if(!busy){setPanel(undefined);openList('slots');}}}/>}
     {workspace&&visible&&panel==='history'&&state.step==='verified'&&state.approved&&!room&&(
       past.id===undefined?<HistoryScreen filter={past.filter} refreshing={busy}
         history={state.history?.filter===past.filter?state.history:undefined}
@@ -817,7 +843,7 @@ export default function App(){
           load={()=>void perform(session.openLibrary)} pick={form=>void pickResource(form)}
           remove={()=>{setRestored(undefined);chooseResource(undefined);}}
           save={input=>changeResource(()=>session.saveDraft(input))}/>}
-    {workspace&&visible&&panel!=='account'&&panel!=='accountPreferences'&&panel!=='history'&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
+    {workspace&&visible&&panel!=='absence'&&panel!=='account'&&panel!=='accountPreferences'&&panel!=='history'&&panel!=='resources'&&panel!=='notices'&&panel!=='preferences'&&!profilePage&&!pricingPage&&state.step==='verified'&&!room&&!editor&&!person&&!thread&&!finance&&!desk&&!groupsRoute&&<Workspace approved={state.approved}
       current={section==='profile'?'space':tab} role={state.identity.role}
       waiting={{people:state.day?.pending??0}}
       onSelect={next=>{if(!busy&&state.approved){navigate('home');select(next);}}}>
@@ -838,7 +864,9 @@ export default function App(){
       section==='home'&&tab==='people'?<PeopleScreen role={state.identity.role} links={state.links}
         refreshing={busy} error={reasonCode?toPeopleError(reasonCode):undefined} done={decision}
         onOpenPage={openPeople} onOpenPerson={visit} onOpenRequest={visit}/>:
-      section==='home'&&tab==='agenda'?<AgendaScreen onHistory={()=>history('COMPLETED',1)} role={state.identity.role} kind={kind}
+      section==='home'&&tab==='agenda'?<AgendaScreen onAbsence={()=>{
+          if(!busy&&kind==='slots'&&session.snapshot()===state){setReasonCode('');setAbsencePhase('dates');setPanel('absence');}
+        }} onHistory={()=>history('COMPLETED',1)} role={state.identity.role} kind={kind}
         agenda={state.agenda?.kind===kind?state.agenda:undefined} refreshing={busy} done={done}
         error={reasonCode?toAgendaError(reasonCode):undefined} onOpen={openList}
         onOpenMeeting={id=>openEditor('consultations',id)} onOpenSlot={id=>openEditor('slots',id)}

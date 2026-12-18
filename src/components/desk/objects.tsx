@@ -952,3 +952,17 @@ export function Ledger(props: DeskObjectProps) {
     </Placed>
   );
 }
+
+/** Valise fermée, poignée vers le haut : un temps d'absence. */
+export function Suitcase(props: DeskObjectProps) {
+  const body = 'M-72 -40Q-72 -50 -62 -50H62Q72 -50 72 -40V44Q72 54 62 54H-62Q-72 54 -72 44Z';
+  return (
+    <Placed {...props} shadow={<Path d={body} fill={c.shadow} />}>
+      <Path d="M-24 -50V-66Q-24 -72 -18 -72H18Q24 -72 24 -66V-50" fill="none" stroke={c.woodDark} strokeWidth={8} />
+      <Path d={body} fill={c.mango} />
+      <Path d="M-40 -50V54M40 -50V54" stroke={c.wood} strokeWidth={9} />
+      <Rect x={-14} y={-6} width={28} height={16} rx={4} fill={c.straw} />
+      <Path d="M-72 0H72" stroke={c.straw} strokeWidth={3} opacity={0.6} />
+    </Placed>
+  );
+}

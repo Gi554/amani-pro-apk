@@ -377,3 +377,24 @@ test('volunteer account omits missing profile and links to credentials',async()=
   screen('DocumentsScreen').onBack();
   assert.ok(screen('ApplicationScreen'));
 });
+
+test('absence always starts with dates and reloads slots on return',async()=>{
+  const life={};
+  const calls=[];
+  const screen=app({openAgenda:async kind=>calls.push(kind),absence:async(range,ids)=>{
+    life.state.absence={check:{range},result:ids?{closed:1,left:0}:undefined};
+  }},false,false,life);
+  screen('Workspace');await tick();
+  screen('Workspace').onSelect('agenda');await tick();
+  screen('AgendaScreen').onOpen('slots',1);await tick();
+  screen('AgendaScreen').onAbsence();
+  const range={from:1,to:2};
+  screen('AbsenceScreen').onCheck(range);await tick();
+  assert.deepEqual(screen('AbsenceScreen').check.range,range);
+  screen('AbsenceScreen').onApply(range,[1]);await tick();
+  assert.equal(screen('AbsenceScreen').result.closed,1);
+  screen('AbsenceScreen').onBack();await tick();
+  assert.equal(calls.at(-1),'slots');
+  screen('AgendaScreen').onAbsence();
+  assert.equal(screen('AbsenceScreen').result,undefined);
+});
