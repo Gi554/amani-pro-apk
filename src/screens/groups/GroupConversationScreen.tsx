@@ -38,6 +38,7 @@ export interface GroupConversationScreenProps {
   /** Un seul essai par appui. Vider le brouillon seulement quand l'envoi est confirmé. */
   onSend: (text: string) => void;
   onReload: () => void;
+  covered?: boolean;
   onBack: () => void;
 }
 
@@ -55,11 +56,12 @@ export function GroupConversationScreen({
   onChangeDraft,
   onSend,
   onReload,
+  covered = false,
   onBack,
 }: GroupConversationScreenProps) {
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
-  useBack(onBack);
+  useBack(onBack, !covered);
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(true);
