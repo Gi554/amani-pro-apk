@@ -13,6 +13,10 @@ test('permissions for calls and authentication without broad storage or overlay 
     assert.ok(android.blockedPermissions.includes('android.permission.'+name));
   }
   checkPermissions(manifest);
+  assert.throws(()=>checkPermissions({...manifest,$:{package:'com.gi554.amani.preview'}}),/package/);
+  for(const name of ['debuggable','usesCleartextTraffic']){
+    assert.throws(()=>checkPermissions({...manifest,application:[{$:{'android:allowBackup':'false',['android:'+name]:'true'}}]}));
+  }
   assert.throws(()=>checkPermissions({...manifest,application:[{$:{'android:allowBackup':'true'}}]}),/backup/);
   assert.throws(()=>checkPermissions({...manifest,'uses-permission-sdk-23':[entry('android.permission.READ_MEDIA_AUDIO')]}),/Unexpected/);
   assert.throws(()=>checkPermissions({...manifest,'uses-permission':[]}),/Missing/);
