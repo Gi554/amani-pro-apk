@@ -4,6 +4,7 @@ const origin = 'https://api-test.amanibj.com';
 export const resourceUploadsEnabled=false;
 export const payoutTestEnabled=origin==='https://api-test.amanibj.com';
 import type {HistoryPage,HistoryEntry,HistoryFilter} from '../screens/history/historyRules';
+import type {MonthActivity,YearActivity} from '../screens/activity/activityRules';
 type Payload = Record<string, unknown>;
 export type Reply = {status: number; data: Payload};
 
@@ -545,6 +546,40 @@ export function createProApi(send: typeof fetch = fetch, timeout = 15000) {
         row.currency!==selected.currency||Number(money(row.amount_claimed))!==Number(amount)||
         typeof row.reference!=='string'||!/^[A-Z0-9_-]{1,32}$/i.test(row.reference))throw Error('claim-check');
       return row.reference;
+    },
+    async activity(access:string,month:string,s:AbortSignal){
+      const now=new Date();
+      const current=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+      if(!/^[1-9]\d{3}-(0[1-9]|1[012])$/.test(month)||month>current)throw Error('unavailable');
+      const year=Number(month.slice(0,4));
+      const root='/api/pro/earnings/';
+      const read=(path:string)=>request(root+path,s,undefined,access).catch(error=>({
+        status:0,data:{} as Payload,error
+      }));
+      const [summary,annual]=await Promise.all([read('summary/?month='+month),read('monthly/?year='+year)]);
+      if(s.aborted)throw Error('cancelled');
+      if([summary.status,annual.status].some(code=>code===401||code===403))throw Error('denied');
+      if('error' in summary)throw summary.error;
+      if(summary.status===429)throw Error('limited');
+      const data=summary.data;
+      if(summary.status!==200||data.month!==month||!currency(data.currency))throw Error('unavailable');
+      const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:null;
+      const activity:MonthActivity={month,currency:data.currency,gross:money(data.gross),
+        commission:money(data.commission),net:money(data.net),
+        paidSessions:count(data.billed_sessions),refunds:count(data.refunded_count)};
+      // The chart requires twelve distinct valid months. Never fill missing values with zero.
+      const series:YearActivity={year,months:[]};
+      const rows=annual.data.months;
+      if(annual.status===200&&annual.data.year===year&&Array.isArray(rows)&&rows.length===12&&
+        (annual.data.currency===undefined||annual.data.currency===data.currency)){
+        const values=new Map<number,string>();
+        for(const row of rows){
+          const net=money(row?.net);
+          if(net!==null&&Number.isInteger(row?.month)&&row.month>=1&&row.month<=12)values.set(row.month,net);
+        }
+        if(values.size===12)series.months=Array.from(values,([month,net])=>({month,net}));
+      }
+      return {activity,series};
     },
     async earnings(access:string,page:number,s:AbortSignal):Promise<Earnings>{
       if(!Number.isSafeInteger(page)||page<=0)throw Error('unavailable');

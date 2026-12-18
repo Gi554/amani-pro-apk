@@ -22,6 +22,7 @@ import {AgendaScreen,MeetingScreen,SlotScreen,toAgendaError,type AgendaKind,type
 type Editor={kind:'slots';entry?:AgendaEntry}|{kind:'consultations';entry:AgendaEntry};
 import {NoticesScreen,NoticeSettingsScreen,toNoticeError} from './src/screens/notices';
 
+import {ActivityScreen,monthOf} from './src/screens/activity';
 import {SpaceScreen,type SpacePage} from './src/screens/space';
 import {ResourcePanel,type FileProblem,type ResourceForm} from './src/navigation/ResourcePanel';
 import {GroupScreen,GroupsScreen,NewGroupScreen,GroupConversationScreen,toGroupError,type Group} from './src/screens/groups';
@@ -132,7 +133,8 @@ export default function App(){
   const [groupDrafts,draftGroup]=useState<Record<string,string>>({});
   const [desk,setDesk]=useState<'list'|DistressAlert>();
   const [accepting,setAccepting]=useState(false);
-  const [finance,setFinance]=useState<'earnings'|'claims'|'history'|{available:string}|Operation>();
+  const [activityMonth,chooseMonth]=useState('');
+  const [finance,setFinance]=useState<'activity'|'earnings'|'claims'|'history'|{available:string}|Operation>();
   const [room,setRoom]=useState<Room>();
   const [offer,offerCall]=useState<Invitation>();
   const [answering,answer]=useState<'accept'|'reject'>();
@@ -343,7 +345,7 @@ export default function App(){
   }
   function space(){
     if(state.step!=='verified'||!state.approved)return null;
-    const pages:SpacePage[]=['earnings','resources','pricing','claims','notices','application'];
+    const pages:SpacePage[]=['earnings','activity','resources','pricing','claims','notices','application'];
     if(state.presentation)pages.push('profile');
     if(state.identity.role==='PROFESSIONAL')pages.push('groups');
     if(payoutTestEnabled)pages.push('withdrawals');
@@ -353,6 +355,7 @@ export default function App(){
       setNotice('');setReasonCode('');
       switch(page){
         case 'application':return navigate('application');
+        case 'activity':return showActivity(monthOf(Date.now()));
         case 'earnings':case 'claims':return showFinance(page);
         case 'withdrawals':return showFinance('history');
         case 'groups':return listGroups();
@@ -619,6 +622,11 @@ export default function App(){
         });
       }:undefined}/>;
   }
+  function showActivity(month:string){
+    if(busy||room||state.step!=='verified'||!state.approved||session.snapshot()!==state)return;
+    chooseMonth(month);setFinance('activity');
+    void perform(()=>session.openActivity(month));
+  }
   function showFinance(screen:'earnings'|'claims'|'history',page=1){
     if(busy)return;
     setFinance(screen);
@@ -628,6 +636,11 @@ export default function App(){
     if(!finance||state.step!=='verified'||!state.approved)return null;
     const back=()=>{if(!busy){setFinance(undefined);setNotice('');setReasonCode('');}};
     const props={onBack:back,refreshing:busy,error:reasonCode?toFinanceError(reasonCode):undefined};
+    if(finance==='activity'){
+      const result=state.activity?.activity.month===activityMonth?state.activity:undefined;
+      return <ActivityScreen {...props} month={activityMonth} activity={result?.activity}
+        year={result?.series} onOpenMonth={showActivity}/>;
+    }
     const income=()=>showFinance('earnings');
     const history=()=>showFinance('history');
     if(finance==='history')return <WithdrawalsScreen {...props} withdrawals={state.withdrawals}
