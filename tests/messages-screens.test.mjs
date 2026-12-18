@@ -80,3 +80,19 @@ test('nomme le type des pièces jointes', () => {
   assert.equal(describeDocument('audio/mpeg', 2048), 'Audio, 2 Ko');
   assert.equal(describeDocument('inconnu', 2048), 'Document, 2 Ko');
 });
+
+test('a later text or unrelated file cannot confirm an uncertain attachment',()=>{
+  const previous=message('1',{attachment:'IMAGE'});
+  for(const [mime,matching] of [
+    ['image/png',{attachment:'IMAGE'}],['application/pdf',{attachment:'FILE'}],
+    ['video/mp4',{attachment:'VIDEO'}],['audio/mpeg',{audio:true}],
+  ]){
+    const pending=attemptOf('file',[previous],'',mime);
+    assert.equal(verdictOf(pending,[previous,message('2')],false),'unknown');
+    assert.equal(verdictOf(pending,[previous,message('2')],true),'missing');
+    assert.equal(verdictOf(pending,[message('3',{...matching,mine:false})],true),'missing');
+    assert.equal(verdictOf(pending,[message('4',matching)],true),'found');
+  }
+  assert.equal(verdictOf(attemptOf('file',[],'','image/jpeg'),[message('5',{attachment:'VIDEO'})],true),'missing');
+  assert.equal(verdictOf(attemptOf('text',[],'hello'),[message('6',{body:'hello',attachment:'FILE'})],true),'missing');
+});

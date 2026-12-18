@@ -34,18 +34,18 @@ export const recorderMessage = {
 /** Ce qu'on dit d'un envoi incertain après relecture, selon ce qui était envoyé. */
 export const attemptText = {
   text: {
-    found: 'Ce message est bien parti.',
-    missing: 'Ce message n’apparaît pas dans la conversation. Vous pouvez le renvoyer.',
+    found: 'Un message identique apparaît dans la conversation.',
+    missing: 'Ce message n’apparaît pas dans la conversation. Vérifiez avant de le renvoyer.',
     clear: 'Effacer le brouillon',
   },
   file: {
-    found: 'Cette pièce jointe est bien partie.',
-    missing: 'Cette pièce jointe n’apparaît pas dans la conversation. Vous pouvez la renvoyer.',
+    found: 'Une nouvelle pièce jointe du même type apparaît. Vérifiez-la avant de retirer la vôtre.',
+    missing: 'Cette pièce jointe n’apparaît pas dans la conversation. Vérifiez avant de la renvoyer.',
     clear: 'Retirer la pièce jointe',
   },
   voice: {
-    found: 'Ce vocal est bien parti.',
-    missing: 'Ce vocal n’apparaît pas dans la conversation. Vous pouvez le renvoyer.',
+    found: 'Un nouveau vocal apparaît. Écoutez-le avant de supprimer votre enregistrement.',
+    missing: 'Ce vocal n’apparaît pas dans la conversation. Vérifiez avant de le renvoyer.',
     clear: 'Supprimer le vocal',
   },
 } as const satisfies Record<Attempt['kind'], unknown>;

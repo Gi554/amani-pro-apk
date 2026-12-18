@@ -9,6 +9,8 @@ import {
   Loading,
   Monogram,
   Notice,
+  ConnectionBanner,
+  UncertainSend,
   ProText,
   useBack,
 } from '../../components';
@@ -70,7 +72,7 @@ const NEAR_END = 80;
 /** Conversation privée. À monter avec une `key` par conversation. */
 export function ConversationScreen({
   chat,
-  live = false,
+  live,
   busy = false,
   error,
   draft,
@@ -119,7 +121,7 @@ export function ConversationScreen({
 
   function send(kind: Attempt['kind'], action: (() => void) | undefined, text = '') {
     if (busy || held || !action) return;
-    last.current = attemptOf(kind, messages, text);
+    last.current = attemptOf(kind, messages, text, file?.type);
     atEnd.current = true;
     setDoubt(undefined);
     setSending(true);
@@ -170,6 +172,7 @@ export function ConversationScreen({
           />
         ) : null}
       </View>
+      {open && live === false && verdict !== 'unknown' ? <ConnectionBanner state="reconnecting" /> : null}
       <ScrollView
         ref={scroll}
         maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
@@ -231,11 +234,7 @@ export function ConversationScreen({
           }}
         >
           {verdict === 'unknown' ? (
-            <Notice
-              title="Envoi non confirmé"
-              message={chatErrorMessage('chat-check')}
-              action={{ label: 'Vérifier la conversation', onPress: onReload, disabled: busy }}
-            />
+            <UncertainSend kind="message" checking={busy} onCheck={onReload} />
           ) : doubt && verdict && pending ? (
             <Notice
               icon={verdict === 'found' ? 'check' : 'alert'}

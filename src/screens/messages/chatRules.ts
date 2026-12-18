@@ -81,20 +81,27 @@ export interface Attempt {
   kind: 'text' | 'file' | 'voice';
   text: string;
   before: ReadonlySet<string>;
+  media?: ChatMessage['attachment'] | 'AUDIO';
 }
 
 export const attemptOf = (
   kind: Attempt['kind'],
   messages: readonly ChatMessage[],
   text = '',
-): Attempt => ({ kind, text: text.trim(), before: new Set(messages.map(({ id }) => id)) });
+  mime?: string,
+): Attempt => ({
+  kind, text: text.trim(),
+  media: kind !== 'file' || !mime ? undefined : mime.startsWith('image/') ? 'IMAGE'
+    : mime.startsWith('video/') ? 'VIDEO' : mime.startsWith('audio/') ? 'AUDIO' : 'FILE',
+  before: new Set(messages.map(({ id }) => id)),
+});
 
 /**
  * Après un envoi sans réponse. `found` : le message est dans la conversation.
  * `missing` : une nouvelle lecture ne le montre pas. `unknown` : il faut relire.
  */
 export function verdictOf(
-  { kind, text, before }: Attempt,
+  { kind, text, before, media }: Attempt,
   messages: readonly ChatMessage[],
   reread: boolean,
 ): 'found' | 'missing' | 'unknown' {
@@ -102,7 +109,9 @@ export function verdictOf(
     (message) =>
       message.mine &&
       !before.has(message.id) &&
-      (kind === 'text' ? !message.audio && message.body.trim() === text : kind === 'file' || message.audio),
+      (kind === 'text' ? !message.audio && !message.attachment && message.body.trim() === text
+          : kind === 'voice' || media === 'AUDIO' ? message.audio
+          : !!media && message.attachment === media),
   );
   return found ? 'found' : reread ? 'missing' : 'unknown';
 }
