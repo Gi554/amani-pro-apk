@@ -46,6 +46,7 @@ import {CallCover} from './src/navigation/CallCover';
 import {Modal, AppState, BackHandler, Button, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
+import {versionLabel} from './src/services/appVersion';
 import {openingAllowed} from './src/navigation/openingGate';
 import {opening} from './src/navigation/openingRuntime';
 import {Opening2027} from './src/screens/opening';
@@ -403,7 +404,7 @@ export default function App(){
     return <>
 
       <SpaceScreen role={state.identity.role} pages={pages} newNotice={newNotice}
-        testOnly={deployment.testOnly} busy={busy} onOpen={open} onSignOut={logout}/>
+        testOnly={deployment.testOnly} busy={busy} version={versionLabel} onOpen={open} onSignOut={logout}/>
     </>;
   }
   async function changeResource(action:()=>Promise<unknown>){

@@ -22,6 +22,8 @@ export interface SpaceScreenProps {
   testOnly?: boolean;
   /** Bloque les entrées pendant une autre demande. */
   busy?: boolean;
+  /** Version installée, par exemple « Version 1.4 (12) ». Absente si elle est inconnue. */
+  version?: string | null;
   onOpen: (page: SpacePage) => void;
   /** Appelé après la confirmation à l'écran. */
   onSignOut: () => void;
@@ -34,6 +36,7 @@ export function SpaceScreen({
   newNotice = false,
   testOnly = false,
   busy = false,
+  version,
   onOpen,
   onSignOut,
 }: SpaceScreenProps) {
@@ -118,6 +121,11 @@ export function SpaceScreen({
               onPress={() => setLeaving(true)}
             />
           )}
+          {version ? (
+            <ProText variant="caption" color="inkMuted" align="center" selectable>
+              {version}
+            </ProText>
+          ) : null}
         </View>
       </View>
     </ScrollView>

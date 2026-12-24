@@ -25,5 +25,12 @@ export function checkPermissions(manifest){
 if(import.meta.main){
   const paths=globSync('android/app/build/intermediates/**/processReleaseMainManifest/**/AndroidManifest.xml');
   assert.ok(paths.length,'Missing merged release manifest');
-  for(const path of paths)checkPermissions((await AndroidConfig.Manifest.readAndroidManifestAsync(path)).manifest);
+  for(const path of paths){
+    const {manifest}=await AndroidConfig.Manifest.readAndroidManifestAsync(path);
+    checkPermissions(manifest);
+    if(process.env.EXPECTED_VERSION_CODE){
+      assert.equal(manifest.$['android:versionCode'],process.env.EXPECTED_VERSION_CODE);
+      assert.equal(manifest.$['android:versionName'],createRequire(import.meta.url)('../package.json').version);
+    }
+  }
 }
