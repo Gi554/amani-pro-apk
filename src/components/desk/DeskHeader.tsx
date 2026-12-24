@@ -5,6 +5,8 @@ import { radii, spacing, TableSurface, useTheme } from '../../theme';
 import { IconButton } from '../actions/IconButton';
 import { AmaniMark } from '../brand/AmaniMark';
 import { BackRow } from '../layout/BackRow';
+import { ClothBand } from '../season/ClothBand';
+import { YearCloth } from '../season/YearCloth';
 import { ProText } from '../text/ProText';
 import {
   Binder,
@@ -100,6 +102,11 @@ export interface DeskHeaderProps {
   onBack?: () => void;
   /** À côté de la flèche de retour. */
   heading?: string;
+  /**
+   * Tenue de saison : une bordure par défaut, `year` pour le grand pagne à la place de l'objet,
+   * `none` quand une alerte attend. Sans effet hors saison.
+   */
+  cloth?: 'band' | 'year' | 'none';
 }
 
 /** Haut d'un onglet : le bord de la table, avec un objet. */
@@ -118,11 +125,13 @@ function Header({
   onOpenAlerts,
   onBack,
   heading,
+  cloth = 'band',
 }: DeskHeaderProps) {
-  const { colors } = useTheme();
+  const { colors, season } = useTheme();
   const { top } = useSafeAreaInsets();
   const { fontScale, width } = useWindowDimensions();
-  const room = fontScale <= 1.3 && width >= 340;
+  const year = season !== null && cloth === 'year';
+  const room = !year && fontScale <= 1.3 && width >= 340;
   return (
     <View
       style={{
@@ -145,6 +154,7 @@ function Header({
           </Svg>
         </View>
       ) : null}
+      {cloth === 'band' ? <ClothBand gutter={spacing.gutter} /> : null}
       {onBack ? (
         <View style={{ minHeight: 56, justifyContent: 'center' }}>
           <BackRow onBack={onBack} heading={heading} />
@@ -160,6 +170,11 @@ function Header({
           {onOpenAlerts ? <IconButton icon="bell" label="Alertes" onPress={onOpenAlerts} /> : null}
         </View>
       )}
+      {year ? (
+        <View style={{ paddingVertical: spacing.xs }}>
+          <YearCloth gutter={spacing.gutter} />
+        </View>
+      ) : null}
       <View style={{ paddingTop: spacing.xs, paddingRight: room ? 100 : 0 }}>
         <ProText variant="title">{title}</ProText>
         {summary ? <ProText color="inkMuted">{summary}</ProText> : null}

@@ -16,6 +16,7 @@ import { AmaniMarkIntro } from '../brand/AmaniMarkIntro';
 import { BackRow } from '../layout/BackRow';
 import { StepBar } from '../layout/StepBar';
 import { useLaunch } from '../motion/useLaunch';
+import { ClothBand } from '../season/ClothBand';
 import { ProText } from '../text/ProText';
 import { DeskScene, type DeskSceneName } from './DeskScene';
 
@@ -28,6 +29,8 @@ export interface DeskPageProps {
   heading?: string;
   /** Avancement affiché en haut de la page, à partir de 1. */
   step?: { current: number; total: number };
+  /** Sans tenue de saison : appel, signalement. */
+  plain?: boolean;
   children: ReactNode;
 }
 
@@ -62,7 +65,7 @@ const settle = (time: Animated.Value) => ({
   ],
 });
 
-function Desk({ scene, onBack, backDisabled, heading, children }: Omit<DeskPageProps, 'step'>) {
+function Desk({ scene, onBack, backDisabled, heading, plain, children }: Omit<DeskPageProps, 'step'>) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
@@ -82,6 +85,7 @@ function Desk({ scene, onBack, backDisabled, heading, children }: Omit<DeskPageP
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {plain ? null : <ClothBand />}
         <View style={{ minHeight: 56, justifyContent: 'center', paddingHorizontal: spacing.gutter }}>
           {onBack ? (
             <BackRow onBack={onBack} disabled={backDisabled} heading={heading} />

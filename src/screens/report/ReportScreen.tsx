@@ -70,7 +70,7 @@ export function ReportScreen({
 
   if (done) {
     return (
-      <DeskPage scene="report">
+      <DeskPage plain scene="report">
         <View accessibilityLiveRegion="assertive" style={{ gap: spacing.xs }}>
           <ProText variant="title">Signalement enregistré</ProText>
           <ProText variant="reading" color="inkMuted">
@@ -84,7 +84,7 @@ export function ReportScreen({
   }
   if (stop) {
     return (
-      <PlainPage onBack={back} backDisabled={busy} heading="Conversation">
+      <PlainPage plain onBack={back} backDisabled={busy} heading="Conversation">
         <ProText variant="title" accessibilityLiveRegion="assertive">{stopTitle[stop]}</ProText>
         <Notice message={reportErrorMessage(stop)} />
         <Button label="Retour à la conversation" disabled={busy} onPress={onBack} />
@@ -92,7 +92,7 @@ export function ReportScreen({
     );
   }
   return (
-    <PlainPage onBack={back} backDisabled={busy} heading="Conversation">
+    <PlainPage plain onBack={back} backDisabled={busy} heading="Conversation">
       <ProText variant="title" accessibilityLiveRegion="polite">
         {review && reason ? 'Vérifier le signalement' : 'Signaler ce message'}
       </ProText>
