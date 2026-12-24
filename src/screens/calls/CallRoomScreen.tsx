@@ -143,6 +143,7 @@ function Outside({
   const length = elapsed === undefined || paused ? '' : `Durée : ${spokenLength(elapsed)}`;
   return (
     <DeskPage
+      plain
       scene={phase === 'finished' ? 'finished' : 'call'}
       onBack={ready ? onLeave : undefined}
       heading={ready ? 'Téléconsultation' : undefined}

@@ -44,7 +44,7 @@ export function AlertsScreen({
   // Après un échec, une liste vide ne prouve pas que personne n'attend.
   const empty = desk && !items.length && !error;
   return (
-    <PlainPage onBack={onBack} heading="Alertes">
+    <PlainPage plain onBack={onBack} heading="Alertes">
       <View accessibilityLiveRegion="polite" style={{ gap: spacing.xxs }}>
         <ProText variant="title">
           {items.length || empty ? pendingCount(items.length) : 'Alertes de détresse'}

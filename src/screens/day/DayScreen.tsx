@@ -13,7 +13,7 @@ import {
   ProText,
   useNow,
 } from '../../components';
-import { radii, sizes, spacing, useTheme } from '../../theme';
+import { isNewYear, radii, sizes, spacing, useTheme } from '../../theme';
 import {
   ago,
   clock,
@@ -68,8 +68,10 @@ export function DayScreen({
   onOpenAlert,
   onOpenAlerts,
 }: DayScreenProps) {
-  const { colors } = useTheme();
+  const { colors, season } = useTheme();
   const now = useNow();
+  // Une alerte attend : la Journée reprend sa tenue de travail.
+  const festive = season !== null && !alert;
   const expired = received !== undefined && now >= received.until;
   // Après minuit, la liste d'hier ne doit plus passer pour celle du jour.
   const day = expired ? undefined : received;
@@ -89,7 +91,8 @@ export function DayScreen({
       }
     >
       <DeskHeader
-        title={greeting(now, name)}
+        title={greeting(now, name, festive && isNewYear(new Date(now)))}
+        cloth={festive ? 'year' : 'none'}
         summary={day ? daySummary(day, role, now) : undefined}
         onOpenAlerts={onOpenAlerts}
       />

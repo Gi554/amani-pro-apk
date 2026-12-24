@@ -105,6 +105,19 @@ const onTable = (base: ThemeColors, surface: string): ThemeColors => ({
 export const lightTableColors: ThemeColors = onTable(lightColors, '#3D3270');
 export const darkTableColors: ThemeColors = onTable(darkColors, '#2E2757');
 
+/** Tenue 2027 : la table s'assombrit pour que le pagne ressorte. Le reste ne change pas. */
+export const lightTable2027: ThemeColors = { ...lightTableColors, paper: '#241A52', table: '#241A52' };
+export const darkTable2027: ThemeColors = { ...darkTableColors, paper: '#251C50', table: '#251C50' };
+
+/** Le pagne 2027. Identique de jour et de nuit. */
+export const clothColors = {
+  ground: '#3B2596',
+  seam: '#2A1A73',
+  fringe: '#5A43C4',
+  gold: '#FFC65C',
+  cream: '#FFF8E8',
+} as const;
+
 /** Couleurs du logo d'origine. Ne pas les aligner sur le thème : le logo ne change pas. */
 export const logoPalette = {
   violet: '#8064C3',

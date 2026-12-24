@@ -110,7 +110,9 @@ export function daySummary(
   return `${partial ? 'Au moins' : 'Encore'} ${left} ${left > 1 ? words.many : words.one} aujourd’hui`;
 }
 
-export const greeting = (now: number, name?: string): string => {
+/** `newYear` : pendant la tenue 2027, en janvier seulement. */
+export const greeting = (now: number, name?: string, newYear = false): string => {
+  if (newYear) return ['Bonne année', name?.trim()].filter(Boolean).join(', ');
   const hour = new Date(now).getHours();
   return [hour >= 18 || hour < 4 ? 'Bonsoir' : 'Bonjour', name?.trim()].filter(Boolean).join(' ');
 };
