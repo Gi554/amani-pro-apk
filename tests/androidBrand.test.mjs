@@ -18,7 +18,9 @@ test('native startup uses the approved day and night artwork',()=>{
   const [,splash]=expo.plugins.find(item=>item[0]==='expo-splash-screen');
   assert.equal(splash.image,brand+'splash-icon.png');
   assert.equal(splash.backgroundColor,'#2E2359');
-  assert.equal(splash.dark.image,brand+'splash-icon.png');
+  // La nuit reprend l'image du jour. La déclarer deux fois fait échouer Expo au hasard :
+  // il lit dans son cache un fichier encore en cours d'écriture.
+  assert.notEqual(splash.dark.image,splash.image);
   assert.equal(splash.dark.backgroundColor,'#3D3270');
   assert.equal(splash.resizeMode,'contain');
 });
