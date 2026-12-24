@@ -15,6 +15,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/check-permissions.mjs'
+      - 'scripts/with-pro-signing.cjs'
+      - 'scripts/create-signing-key.mjs'
       - '.github/workflows/reader.yml'
 permissions:
   contents: read
@@ -39,11 +41,35 @@ jobs:
           java-version: '17'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install expo prebuild --platform android --no-install
+      # Une seule image de démarrage, reprise la nuit sur un autre fond.
+      - name: Check the splash screen for day and night
+        working-directory: android/app/src/main/res
+        run: |
+          test "$(find . -path './drawable-*' -name splashscreen_logo.png -size +0 | wc -l)" = 5
+          test -z "$(find . -path '*night*' -name 'splashscreen_logo*')"
+          grep -i 'splashscreen_background">#2E2359' values/colors.xml
+          grep -i 'splashscreen_background">#3D3270' values-night/colors.xml
       # Le numéro fictif vérifie le raccordement Gradle. Aucun APK n'est créé ici.
       - run: |
           node -e "require('node:fs').writeFileSync('android/.amani-version', JSON.stringify({code: 123456, version: require('./package.json').version, sha: require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim()}))"
       - run: bash gradlew :amani-voice:compileReleaseKotlin :app:processReleaseMainManifest --no-daemon --max-workers=2
         working-directory: android
+      # Clé fictive, créée et jetée ici. Aucun secret n'est lu et aucun APK n'est créé.
+      - name: Check release signing with a throwaway key
+        working-directory: android
+        run: |
+          if bash gradlew :app:assembleRelease --dry-run --no-daemon --max-workers=2 > "$RUNNER_TEMP/unsigned.log" 2>&1; then
+            echo "::error::La compilation aurait dû refuser l'absence de clé."
+            exit 1
+          fi
+          grep "Amani Pro release signing key is missing" "$RUNNER_TEMP/unsigned.log" || { tail -40 "$RUNNER_TEMP/unsigned.log"; exit 1; }
+          node --input-type=module -e "import {createKey} from '../scripts/create-signing-key.mjs'; createKey(process.env.RUNNER_TEMP + '/fictive', 'openssl')"
+          export AMANI_PRO_KEYSTORE_FILE="$RUNNER_TEMP/fictive/amani-pro.p12"
+          AMANI_PRO_KEYSTORE_PASSWORD="$(cat "$RUNNER_TEMP/fictive/mot-de-passe.txt")"
+          echo "::add-mask::$AMANI_PRO_KEYSTORE_PASSWORD"
+          export AMANI_PRO_KEYSTORE_PASSWORD
+          keytool -list -keystore "$AMANI_PRO_KEYSTORE_FILE" -storepass:env AMANI_PRO_KEYSTORE_PASSWORD -alias amani-pro
+          bash gradlew :app:validateSigningRelease --no-daemon --max-workers=2
       - run: node scripts/check-permissions.mjs
         env:
           EXPECTED_VERSION_CODE: '123456'

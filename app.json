@@ -38,12 +38,12 @@
         "resizeMode": "contain",
         "backgroundColor": "#2E2359",
         "dark": {
-          "image": "./assets/brand/splash-icon.png",
           "backgroundColor": "#3D3270"
         }
       }],
       "expo-secure-store",
-      "expo-local-authentication"
+      "expo-local-authentication",
+      "./scripts/with-pro-signing.cjs"
     ]
   }
 }

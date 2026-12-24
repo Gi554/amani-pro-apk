@@ -39,6 +39,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Require the permanent signing key
+        env:
+          READY: ${{ secrets.AMANI_PRO_KEYSTORE_BASE64 != '' && secrets.AMANI_PRO_KEYSTORE_PASSWORD != '' && vars.AMANI_PRO_CERT_SHA256 != '' }}
+        run: |
+          if [ "$READY" != "true" ]; then
+            echo "::error::Clé de signature absente. Voir SIGNING.md."
+            exit 1
+          fi
       - name: Check dependencies and TypeScript
         run: |
           npm ci --no-audit --no-fund
@@ -52,15 +60,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/android-version.cjs reserve
-      - name: Build standalone preview with disposable signing key
+      - name: Build standalone preview with the permanent signing key
         working-directory: android
+        env:
+          AMANI_PRO_KEYSTORE_BASE64: ${{ secrets.AMANI_PRO_KEYSTORE_BASE64 }}
+          AMANI_PRO_KEYSTORE_PASSWORD: ${{ secrets.AMANI_PRO_KEYSTORE_PASSWORD }}
         run: |
-          rm -f app/debug.keystore
-          keytool -genkeypair -keystore app/debug.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 \
-            -dname "CN=Amani Pro Android Preview"
+          export AMANI_PRO_KEYSTORE_FILE="$RUNNER_TEMP/amani-pro.p12"
+          trap 'rm -f "$AMANI_PRO_KEYSTORE_FILE"' EXIT
+          (umask 077; printf '%s' "$AMANI_PRO_KEYSTORE_BASE64" | base64 -d > "$AMANI_PRO_KEYSTORE_FILE")
+          unset AMANI_PRO_KEYSTORE_BASE64
           NODE_ENV=production bash gradlew :app:assembleRelease --no-daemon --max-workers=2 \
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-configuration-cache
+      - name: Refuse an APK signed with another key
+        env:
+          EXPECTED_CERT: ${{ vars.AMANI_PRO_CERT_SHA256 }}
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs android/app/build/outputs/apk/release/app-release.apk |
+            grep -qiE "certificate SHA-256 digest: $EXPECTED_CERT$"
       - run: node scripts/check-permissions.mjs
       - name: Verify preview signature and generate checksum
         run: |
