@@ -6,6 +6,10 @@ on:
       - 'modules/**'
       - 'app.json'
       - 'app.config.js'
+      - 'scripts/android-version.cjs'
+      - 'scripts/with-pro-version.cjs'
+      - 'tests/androidVersion.test.mjs'
+      - '.github/workflows/android-preview.yml'
       - 'deployment.cjs'
       - 'tests/android-permissions.test.mjs'
       - 'package.json'
@@ -35,6 +39,11 @@ jobs:
           java-version: '17'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install expo prebuild --platform android --no-install
+      # Le numéro fictif vérifie le raccordement Gradle. Aucun APK n'est créé ici.
+      - run: |
+          node -e "require('node:fs').writeFileSync('android/.amani-version', JSON.stringify({code: 123456, version: require('./package.json').version, sha: require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim()}))"
       - run: bash gradlew :amani-voice:compileReleaseKotlin :app:processReleaseMainManifest --no-daemon --max-workers=2
         working-directory: android
       - run: node scripts/check-permissions.mjs
+        env:
+          EXPECTED_VERSION_CODE: '123456'

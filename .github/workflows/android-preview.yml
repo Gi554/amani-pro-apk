@@ -1,21 +1,25 @@
 name: Android Pro preview
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/android-preview.yml'
+    inputs:
+      testers:
+        description: Marquer cette compilation pour les testeurs (tag Git vX.Y.Z)
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: android-preview-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   apk:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -44,6 +48,10 @@ jobs:
           fi
       - name: Generate native Android project
         run: npx --no-install expo prebuild --platform android --no-install
+      - name: Reserve a unique Pro versionCode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/android-version.cjs reserve
       - name: Build standalone preview with disposable signing key
         working-directory: android
         run: |
@@ -52,20 +60,29 @@ jobs:
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 \
             -dname "CN=Amani Pro Android Preview"
           NODE_ENV=production bash gradlew :app:assembleRelease --no-daemon --max-workers=2 \
-            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-configuration-cache
       - run: node scripts/check-permissions.mjs
       - name: Verify preview signature and generate checksum
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose "$apk"
-          cp "$apk" Amani-Pro-preview.apk
-          sha256sum Amani-Pro-preview.apk > Amani-Pro-preview.sha256
+          version=$(node -p "require('./package.json').version")
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest version-name "$apk")" = "$version"
+          test "$("$analyzer" manifest version-code "$apk")" = "$VERSION_CODE"
+          cp "$apk" "$APK_NAME.apk"
+          sha256sum "$APK_NAME.apk" > "$APK_NAME.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: Amani-Pro-preview-${{ github.run_number }}
+          name: ${{ env.APK_NAME }}
           path: |
-            Amani-Pro-preview.apk
-            Amani-Pro-preview.sha256
+            ${{ env.APK_NAME }}.apk
+            ${{ env.APK_NAME }}.sha256
           if-no-files-found: error
           retention-days: 7
+      - name: Tag the verified tester commit
+        if: inputs.testers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/android-version.cjs tag
