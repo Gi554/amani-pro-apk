@@ -7,12 +7,14 @@ const source=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
 const {outputText}=ts.transpileModule(source,{compilerOptions:{
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX
 }});
+import {openingAllowed} from '../src/navigation/openingGate.ts';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Exercise the real route callbacks with in-memory hooks and no native or network access.
 function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   let cursor=0;
-  const state={step:'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
+  const opening={load:async()=>{},finish:()=>{},subscribe:()=>()=>{},snapshot:()=>overrides.opening??'done'};
+  const state={step:overrides.step??'verified',approved:true,application:{documents:[]},identity:{role:'PROFESSIONAL',userId:2,profileId:8}};
   const memory=[],out={},effects=[];
   if(life){life.state=state;state.presentation=life.presentation;state.pricing=life.pricing;if(life.role)state.identity.role=life.role;}
   const session={watchShared:()=>{},watchNotices:()=>{},watchIncoming:()=>{},openDay:async()=>{},snapshot:()=>state,openEarnings:page=>{state.earnings={page};},
@@ -20,10 +22,10 @@ function app(overrides={},alertsEnabled=false,payoutTestEnabled=false,life){
   for(const method of ['openEarnings','openWithdrawals','submitWithdrawal','openGroups','openGroupThread'])if(session[method])session[method]=session[method].bind(session);
   if(session.openAlerts)session.openAlerts=session.openAlerts.bind(session);
   const jsx=(type,props)=>({type,props});
-  const deps=new Proxy({selectReport:overrides.selectReport,toReportError:v=>v,monthOf:()=> '2025-01',toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
+  const deps=new Proxy({selectReport:overrides.selectReport,toReportError:v=>v,monthOf:()=> '2025-01',toFinanceError:v=>v,toClaimError:v=>v,toNoticeError:v=>v,toPricingError:v=>v,toProfileError:v=>v,toAuthError:v=>v,toGroupError:v=>v,payoutTestEnabled,alertsEnabled,session,opening,openingAllowed,jsx,jsxs:jsx,createElement:jsx,StyleSheet:{create:s=>s},
     CallCover:{Provider:'Provider'},File:life?.File,describeAttachment:file=>file,BackHandler:{addEventListener:()=>({})},
     AppState:{currentState:'active',addEventListener:()=>({})},useFonts:()=>[true],
-    useSyncExternalStore:()=>state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
+    useSyncExternalStore:(_,snapshot)=>snapshot===opening.snapshot?snapshot():state,useEffect:fn=>{if(life)effects.push(fn)},useRef:v=>memory[cursor++]??={current:v},
     useState:v=>{
       const i=cursor++;
       if(!(i in memory))memory[i]=v;
@@ -458,4 +460,18 @@ test('write from a file opens its conversation and back rereads the original fil
   screen('Conversation').back();await tick();
   assert.equal(screen('PersonScreen').person.id,5);
   assert.deepEqual(reads,[5,5]);
+});
+
+test('the 2027 opening shows before unlocking and never covers the workspace',()=>{
+  for(const step of ['loading','login','locked']){
+    const screen=app({step,opening:'show'});
+    assert.equal(typeof screen('Opening2027').onFinish,'function',step);
+  }
+  assert.equal(app({step:'locked',opening:'show'})('LockedScreen',false),undefined);
+  assert.ok(app({step:'locked',opening:'done'})('LockedScreen'));
+  assert.equal(app({step:'locked',opening:'done'})('Opening2027',false),undefined);
+  const workspace=app({opening:'show'});
+  assert.ok(workspace('Workspace'));
+  assert.equal(workspace('Opening2027',false),undefined);
+  assert.equal(app({step:'code',opening:'show'})('Opening2027',false),undefined);
 });
