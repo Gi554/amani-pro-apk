@@ -46,6 +46,9 @@ import {CallCover} from './src/navigation/CallCover';
 import {Modal, AppState, BackHandler, Button, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {session} from './src/navigation/proRuntime';
+import {openingAllowed} from './src/navigation/openingGate';
+import {opening} from './src/navigation/openingRuntime';
+import {Opening2027} from './src/screens/opening';
 
 const errors:Record<string,string>={
   'claim-changed':'L’opération a changé. Actualisez vos revenus avant de continuer.',
@@ -114,6 +117,8 @@ const errors:Record<string,string>={
 // The signed-in workspace still uses temporary integration views.
 export default function App(){
   const state=useSyncExternalStore(session.subscribe,session.snapshot);
+  const openingStep=useSyncExternalStore(opening.subscribe,opening.snapshot);
+  useEffect(()=>{void opening.load();},[]);
   const [registering,setRegistering]=useState(false);
   const [email,setEmail]=useState('');
   const [fontsLoaded,fontError]=useFonts(fontAssets);
@@ -785,6 +790,13 @@ export default function App(){
       onCreateAccount={()=>{setReasonCode('');setRegistering(true);setEmail('');setAuthError(undefined);setNotice('');setChanged(false);}}/>;
   }
 
+  // La session se restaure derrière l'ouverture, sans l'attendre.
+  function entry(){
+    if(openingStep!=='done'&&openingAllowed(state.step,forgot||registering))
+      return openingStep==='show'?<Opening2027 onFinish={opening.finish}/>:null;
+    return auth();
+  }
+
   const ringing=watchOwner&&!room&&!busy?offer:undefined;
   return <SafeAreaProvider><ThemeProvider><CallCover.Provider value={!!ringing||!!report}>
     {ringing&&<Modal visible animationType="none" onRequestClose={()=>{}}>
@@ -792,7 +804,7 @@ export default function App(){
         answering={answering} failed={failedCall===ringing.callId}
         onAnswer={()=>respond('accept')} onDecline={()=>respond('reject')}/></SafeAreaProvider>
     </Modal>}
-    {visible&&(fontsLoaded||fontError)&&!(registering&&state.step==='login')&&state.step!=='verified'&&auth()}
+    {visible&&(fontsLoaded||fontError)&&!(registering&&state.step==='login')&&state.step!=='verified'&&entry()}
     {state.step==='login'&&registering&&<RegistrationForm visible={visible} busy={busy} reason={reasonCode}
       back={()=>{setRegistering(false);setNotice('');setAuthError(undefined);}}
       submit={prepare=>void perform(async()=>{await session.register(prepare());setRegistering(false);})}/>}
